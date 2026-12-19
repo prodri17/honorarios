@@ -31,6 +31,7 @@ button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-vis
 .mut{color:var(--mut)}.scroll{overflow-x:auto}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}.stack td.n{text-align:start}}
+[hidden]{display:none!important}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": []}</script>
@@ -67,7 +68,7 @@ ul.src li button{min-height:32px;padding:0 10px;font-size:13px}
 <header class="band">
 <h1>Controlo de honorários</h1>
 <p id="persist" class="mut" style="font-size:14px;margin-top:6px" aria-live="polite">A abrir o registo…</p>
-<div id="syncBox" class="row" hidden style="background:var(--warnBg,#fff4d6);color:#5a4300;border-radius:12px;padding:8px 12px"><span style="flex:1 1 200px;font-weight:700">Versão offline com ligação à rede.</span><button type="button" id="syncGo" class="pri">Sincronizar com a aplicação online</button></div>
+<div id="syncBox" class="row" hidden style="background:var(--warnBg,#fff4d6);color:#5a4300;border-radius:12px;padding:8px 12px"><span id="syncTxt" style="flex:1 1 200px;font-weight:700">Versão offline com ligação à rede.</span><button type="button" id="syncGo" class="pri">Sincronizar com a aplicação online</button></div>
 <div id="instBox" class="row" hidden><button type="button" id="instBtn"></button><span id="instMsg" class="mut" style="font-size:14px"></span></div>
 </header>
 <nav class="vnav" aria-label="Secções"><div role="tablist">
@@ -289,7 +290,7 @@ const lget=()=>{try{return JSON.parse(localStorage.getItem(LKEY))||{src:{},notas
 const lput=o=>{try{localStorage.setItem(LKEY,JSON.stringify(o));return true}catch(e){return false}};
 function persistMsg(t){$('#persist').textContent=t}
 function modeMsg(){persistMsg(P.mode==='db'?'Registo guardado na sua conta Claude (privado, só visível para si).':'Registo guardado neste navegador. Noutro computador ou navegador começa vazio.')}
-async function wr(fn,local){if(P.mode==='db'){try{await fn();return}catch(e){P.mode='local';persistMsg('Não foi possível guardar na conta; passo a guardar neste navegador.')}}const o=lget();local(o);if(!lput(o))persistMsg('Atenção: não foi possível guardar o registo neste navegador.')}
+async function wr(fn,local){if(P.mode==='db'){try{await fn();return}catch(e){P.mode='local';P.step='gravar ('+String(fn).slice(0,60)+')';P.err=errTxt(e);setTimeout(()=>{try{syncCheck()}catch(x){}},0);persistMsg('Não foi possível guardar na conta; passo a guardar neste navegador.')}}const o=lget();local(o);if(!lput(o))persistMsg('Atenção: não foi possível guardar o registo neste navegador.')}
 const srcDoc=s=>({kind:s.kind,name:s.name,added:s.added,mes:s.mes||'',rows:s.kind==='P'?s.rows.map(encP):s.rows.map(encA)});
 const saveSrc=s=>wr(()=>P.col.doc('src-'+s.id).set(srcDoc(s)),o=>{o.src[s.id]=srcDoc(s)});
 const delSrc=s=>wr(()=>P.col.doc('src-'+s.id).delete(),o=>{delete o.src[s.id]});
@@ -297,11 +298,12 @@ function saveNotes(){clearTimeout(P.ntimer);P.ntimer=setTimeout(async()=>{const 
   if(P.mode==='db'){try{const ref=P.col.doc('notas');let cur={};try{const s=await ref.get();const d=s&&(typeof s.data==='function'?s.data():s);cur=JSON.parse(JSON.stringify((d&&d.m)||{}))}catch(e){cur=JSON.parse(JSON.stringify(S.notes))}
       let changed=false;for(const k in dirty){if(dirty[k]==null){if(k in cur){delete cur[k];changed=true}}else{cur[k]=dirty[k];changed=true}}
       const extra=Object.keys(cur).some(k=>!(k in S.notes))||Object.keys(S.notes).some(k=>!(k in cur));
-      S.notes=cur;if(changed)await ref.set({m:cur});if(extra){S.keepTab=false;render()}return}catch(e){P.mode='local';persistMsg('Não foi possível guardar na conta; passo a guardar neste navegador.')}}
+      S.notes=cur;if(changed)await ref.set({m:cur});if(extra){S.keepTab=false;render()}return}catch(e){P.mode='local';P.step='gravar marcações';P.err=errTxt(e);setTimeout(()=>{try{syncCheck()}catch(x){}},0);persistMsg('Não foi possível guardar na conta; passo a guardar neste navegador.')}}
   const o=lget();o.notas=S.notes;lput(o)},500)}
 const cfg=()=>({over:S.over,tolE:S.tolE,tolC:S.tolC,imp:S.imp||[]});
 let ftimer=null;function saveFat(){clearTimeout(ftimer);ftimer=setTimeout(()=>wr(()=>P.col.doc('faturacao').set(S.fat),o=>{o.fat=S.fat}),700)}
 const saveCfg=()=>wr(()=>P.col.doc('config').set(cfg()),o=>{o.config=cfg()});
+function errTxt(e){try{if(e==null)return String(e);if(typeof e!=='object')return String(e)||'(vazio)';return [e.code,e.name,e.message].filter(Boolean).join(': ')||JSON.stringify(e)||String(e)}catch(x){return '(erro ilegível)'}}
 function applyDoc(id,d){if(!d)return;try{d=JSON.parse(JSON.stringify(d))}catch(e){}
   if(id.startsWith('src-')){const s={id:id.slice(4),kind:d.kind,name:d.name,added:d.added,mes:d.mes||'',rows:(d.rows||[]).map(d.kind==='P'?decP:decA)};
     if(s.kind==='P'){s.n=s.rows.length;s.t=s.rows.reduce((a,x)=>a+(x.h||0),0);S.pfiles.push(s)}else{s.n=s.rows.length;S.afiles.push(s)}}
@@ -309,10 +311,11 @@ function applyDoc(id,d){if(!d)return;try{d=JSON.parse(JSON.stringify(d))}catch(e
   else if(id==='faturacao'){S.fat=d}
   else if(id==='config'){if(d.over)S.over=d.over;if(d.tolE!=null)S.tolE=d.tolE;if(d.tolC!=null)S.tolC=d.tolC;if(d.imp)S.imp=d.imp}}
 async function openStore(){
-  try{if(window.claude&&window.claude.use){const [db,u]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
-    const id=db&&u?await u.id():null;if(id){P.db=db;P.col=db.collection('data/users/'+id);
-      const snap=await Promise.race([P.col.get(),new Promise((_,j)=>setTimeout(()=>j({code:'timeout'}),10000))]);
-      P.mode='db';snap.docs.forEach(d=>applyDoc(d.id,d.data()))}}}catch(e){P.mode='local'}
+  P.step='início';try{if(window.claude&&window.claude.use){P.step='ligar à base';const db=await window.claude.use('db');P.step='identificar utilizador';const u=await window.claude.use('user');
+    P.step='ler id';const id=db&&u?await u.id():null;if(!id)P.err='sem identificação do utilizador';if(id){P.step='ler registo';P.db=db;P.col=db.collection('data/users/'+id);
+      const get1=()=>Promise.race([P.col.get(),new Promise((_,j)=>setTimeout(()=>j({code:'timeout'}),15000))]);
+      let snap;try{snap=await get1()}catch(e){await new Promise(r=>setTimeout(r,1500));snap=await get1()}
+      P.mode='db';P.step='aplicar registo';snap.docs.forEach(d=>applyDoc(d.id,d.data()));P.step='registo carregado'}}}catch(e){P.mode='local';P.err=errTxt(e)}
   if(P.mode==='local'){const o=lget();for(const k in o.src)applyDoc('src-'+k,o.src[k]);applyDoc('notas',{m:o.notas||{}});if(o.config)applyDoc('config',o.config);if(o.fat)applyDoc('faturacao',o.fat)}
   P.ready=true;setTimeout(()=>{try{syncCheck()}catch(e){}},0);
   S.pfiles.sort((a,b)=>a.added-b.added);S.afiles.sort((a,b)=>a.added-b.added);
@@ -597,9 +600,11 @@ function copyTxt(txt){return new Promise(res=>{const fb=()=>{const ta=document.c
   try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(()=>res(true),fb);else fb()}catch(e){fb()}})}
 $('#bkCopy').onclick=async()=>{$('#bkMsg').textContent=(await copyTxt(JSON.stringify(bkData())))?'Registo copiado. Na outra versão, cole-o em "Colar registo".':'O navegador não deixou copiar: use "Descarregar registo".'};
 const ONLINE_URL='https://claude.ai/artifact/TNCmF1zGGZ7sVcj28ZSUg7#sincronizar';
-function syncCheck(){const b=$('#syncBox');if(!b)return;b.hidden=!(P.mode!=='db'&&P.ready&&navigator.onLine)}
+function syncCheck(){const b=$('#syncBox');if(!b)return;const inC=!!(window.claude&&window.claude.use);
+  if(inC){$('#syncTxt').textContent='Não consegui abrir o registo da sua conta: está a ver a cópia guardada neste aparelho, que pode estar incompleta.';$('#syncGo').textContent='Tentar outra vez';$('#syncTxt').textContent+=' (Detalhe: '+(P.step||'?')+' — '+(P.err||'?')+')'}
+  b.hidden=!(P.mode!=='db'&&P.ready&&(inC||navigator.onLine))}
 window.addEventListener('online',syncCheck);window.addEventListener('offline',syncCheck);
-$('#syncGo').onclick=async()=>{const ok=await copyTxt(JSON.stringify(bkData()));
+$('#syncGo').onclick=async()=>{if(window.claude&&window.claude.use){location.reload();return}const ok=await copyTxt(JSON.stringify(bkData()));
   $('#bkMsg').textContent=ok?'Registo copiado. Na aplicação online, cole em "Colar registo"; depois copie lá o registo atualizado e cole-o aqui.':'Não consegui copiar: use "Descarregar registo".';
   showView('precos',true);if(ok)window.open(ONLINE_URL,'_blank')};
 $('#bkIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let o;try{o=JSON.parse(await f.text())}catch(x){$('#bkMsg').textContent='O ficheiro não é um registo válido.';return}await bkMerge(o)};
