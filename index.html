@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#f5c518">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Controlo de honorários</title>
+<meta name="claude:search" content="Ferramenta que guarda um registo dos atos realizados e confere com a lista mensal de honorários médicos: consultas, exames e cirurgias. Carrega-se o Excel do processamento e cola-se a agenda ou leem-se fotos das listas de exames e cirurgias, e a página mostra o que falta pagar, valores diferentes do habitual e descontos. Parece um relatório de auditoria com um número-chave em destaque e tabelas.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE clinical audit, calm and exact
+   IDEA an auditor's reconciliation sheet: two ledgers, one verdict
+   PICTURE the working tool itself; verdict figure on a yellow slab
+   COLOUR white / ink #101418, one warm yellow slab, slate; night #101418
+   TYPE Manrope 800 titles, Manrope body. LAYOUT inputs, verdict, tabbed tables */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#eef1f4);--mut:light-dark(#5b6472,#9aa4b2);--line:light-dark(#e3e6ea,#262c33);--card:light-dark(#f6f7f9,#171c22);--y:#ffd84a;--bad:light-dark(#b42318,#ff8a7a);--ok:light-dark(#1f7a4d,#6fd3a0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;line-height:1.1;margin:0;text-wrap:balance}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer;font-weight:700}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;font-weight:700;text-decoration:none;border:1px solid var(--line)}a.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.mut{color:var(--mut)}.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}.stack td.n{text-align:start}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": []}</script>
+</head>
+<body>
+<style>
+header.band{padding-bottom:8px}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{margin:10px 0 0;max-width:66ch}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.card h2{font-size:20px;margin-bottom:6px}
+.drop{display:block;border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;cursor:pointer;margin-top:12px}
+.drop:hover,.drop.on{border-color:var(--ink)}
+.drop input{display:none}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.seg button{min-height:40px;font-weight:600}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+textarea{width:100%;min-height:130px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
+ul.src{list-style:none;padding:0;margin:12px 0 0;font-size:14px}
+ul.src li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)}
+ul.src li button{min-height:32px;padding:0 10px;font-size:13px}
+</style>
+<style>
+.vnav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.vnav div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;max-width:1240px;margin:0 auto;padding:8px max(5vw,16px)}@media(max-width:600px){.vnav div{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.vnav button{min-height:44px;border:0;background:none;border-radius:10px;font-weight:700;padding:0 14px}
+.vnav button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.vnav button span:not(:empty){font-size:12px;font-weight:800;background:var(--bad);color:#fff;border-radius:999px;padding:1px 7px;margin-left:6px}
+[data-view][hidden]{display:none!important}
+</style>
+<header class="band">
+<h1>Controlo de honorários</h1>
+<p id="persist" class="mut" style="font-size:14px;margin-top:6px" aria-live="polite">A abrir o registo…</p>
+<div id="syncBox" class="row" hidden style="background:var(--warnBg,#fff4d6);color:#5a4300;border-radius:12px;padding:8px 12px"><span style="flex:1 1 200px;font-weight:700">Versão offline com ligação à rede.</span><button type="button" id="syncGo" class="pri">Sincronizar com a aplicação online</button></div>
+<div id="instBox" class="row" hidden><button type="button" id="instBtn"></button><span id="instMsg" class="mut" style="font-size:14px"></span></div>
+</header>
+<nav class="vnav" aria-label="Secções"><div role="tablist">
+<button type="button" role="tab" data-v="conferencia" aria-selected="true">Conferência<span id="vcN"></span></button>
+<button type="button" role="tab" data-v="listas" aria-selected="false">Listas</button>
+<button type="button" role="tab" data-v="carregar" aria-selected="false">Carregar</button>
+<button type="button" role="tab" data-v="faturacao" aria-selected="false">Faturação</button>
+<button type="button" role="tab" data-v="precos" aria-selected="false">Preços</button>
+</div></nav>
+<div data-view="listas" hidden>
+<section class="band">
+<div class="card">
+<h2>Procurar doente</h2>
+<p class="mut" style="margin:0">Escreva o número de processo (ou parte dele). Mostra tudo o que há sobre o doente: atos realizados, em que lista foi pago e o que falta.</p>
+<div class="row"><input id="pq" type="search" inputmode="numeric" placeholder="NHC, por exemplo 128283556" aria-label="Número de processo" style="flex:1 1 220px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);font-size:16px"></div>
+<div id="pqRes" class="scroll" style="margin-top:10px"></div>
+</div>
+<div class="card" style="margin-top:18px">
+<h2>Listas</h2>
+<div class="seg" role="group" aria-label="Tipo de lista" id="lkind"><button type="button" data-lk="P" aria-pressed="true">Pagos (listas de honorários)</button><button type="button" data-lk="A" aria-pressed="false">Carregados para pagamento</button></div>
+<p class="mut" style="margin:0" id="lhelp">Cada lista de honorários recebida, por unidade e mês, com todas as linhas.</p>
+<div class="row"><select id="lsel" aria-label="Lista"></select><select id="lsort" aria-label="Ordenar"><option value="d">Ordenar por data</option><option value="v">por valor</option><option value="a">por ato</option><option value="f">por financiador</option></select><input id="lq" type="search" placeholder="Filtrar por NHC, ato, financiador…" aria-label="Filtrar lista" style="flex:1 1 200px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);font-size:16px"></div>
+<div id="lsum" class="stats" style="margin-top:12px"></div>
+<div id="ltbl" class="scroll" style="margin-top:12px"></div>
+</div>
+</section>
+</div>
+<div data-view="carregar" hidden>
+<p class="band mut" style="padding-bottom:0;margin-block:0">Junte as listas de honorários (Processamento) e a atividade realizada. O cruzamento por NHC, data e ato aparece em Conferência.</p>
+<section class="band grid" style="padding-top:12px">
+<div class="card">
+<h2>1. Lista de honorários</h2>
+<p class="mut" style="margin:0">O Excel "Processamento" (folha Atividades). Pode juntar vários: Évora, Setúbal, meses diferentes.</p>
+<label class="drop" id="dropP"><input type="file" id="fileP" accept=".xlsx,.xls,.csv" multiple><b>Escolher ou largar ficheiros</b><br><span class="mut">.xlsx</span></label>
+<ul class="src" id="srcP"></ul>
+</div>
+<div class="card">
+<h2>2. Atividade realizada</h2>
+<p class="mut" style="margin:0">Copie a tabela do sistema (selecionar, Ctrl+C) e cole aqui, carregue o Excel exportado da agenda, ou leia fotos do ecrã.</p>
+<div class="seg" role="group" aria-label="Origem">
+<button type="button" data-src="agenda" aria-pressed="true">Agenda</button>
+<button type="button" data-src="exames" aria-pressed="false">Exames (ResultLink)</button>
+<button type="button" data-src="cirurgias" aria-pressed="false">Cirurgias (SAAC)</button>
+<button type="button" data-src="ajudas" aria-pressed="false">Ajudas (SAAC)</button>
+</div>
+<textarea id="paste" placeholder="Cole aqui as linhas copiadas…"></textarea>
+<div class="row">
+<label for="unit" class="mut">Unidade, se a linha não disser:</label>
+<select id="unit"><option value="HME">Évora (HME)</option><option value="SET">Setúbal (HLS)</option></select>
+<button class="pri" id="add" type="button">Adicionar</button>
+<label class="drop" style="margin:0;padding:10px 14px"><input type="file" id="fileA" accept=".xlsx,.xls,.csv,.txt" multiple>ou carregar ficheiro</label>
+</div>
+<div class="row" id="photoRow" hidden>
+<label class="drop" style="margin:0;padding:10px 14px;flex:1 1 auto"><input type="file" id="fileF" accept="image/*" multiple><b>Ler fotos</b> <span class="mut">(exames, cirurgias ou agenda)</span></label>
+<button type="button" id="stopF" hidden>Parar</button>
+</div>
+<p id="photoMsg" class="mut" style="margin:6px 0 0;font-size:14px" aria-live="polite"></p>
+<div class="row" style="border-top:1px solid var(--line);padding-top:12px;margin-top:14px">
+<b style="flex:1 1 100%">Ajudas de cirurgia sem lista</b>
+<label for="ajD" class="mut">Dia</label><input type="date" id="ajD" style="min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);font-size:16px">
+<label for="ajN" class="mut">Nº de ajudas</label><input type="number" id="ajN" min="1" max="30" value="1" style="width:80px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);font-size:16px">
+<button type="button" id="ajAdd">Registar ajudas</button>
+</div>
+<p class="mut" style="margin:6px 0 0;font-size:14px">Usa a unidade escolhida acima. Se tiver a lista do SAAC em que aparece como ajudante, use antes "Ajudas (SAAC)" com foto ou colagem: assim o cruzamento é feito por doente.</p>
+<p id="addMsg" class="mut" style="margin:8px 0 0;font-size:14px" aria-live="polite"></p>
+<ul class="src" id="srcA"></ul>
+</div>
+</section>
+<section class="band" id="diasSec" style="padding-top:0">
+<div class="card">
+<h2>3. Dias no HESE e no HBA</h2>
+<p class="mut" style="margin:0">Os dias em que foi (pagos à hora) e, no HESE, os atos à peça. Os valores aparecem em Faturação.</p>
+<div class="row"><label for="dmes" style="font-weight:700">Mês</label><input type="month" id="dmes" class="fin"></div>
+<div class="grid" id="diasCards" style="margin-top:6px"></div>
+</div>
+</section>
+</div>
+
+<style>
+.verdict{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:stretch}
+@media(max-width:820px){.verdict{grid-template-columns:minmax(0,1fr)}}
+.slab{background:var(--y);color:#101418;border-radius:16px;padding:clamp(20px,3vw,34px)}
+.slab .big{font-size:clamp(40px,7vw,64px);font-weight:800;line-height:1;white-space:nowrap}
+.slab p{margin:10px 0 0;font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.stat{border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:block;width:100%;text-align:left;background:none;font:inherit;color:inherit;cursor:pointer;min-height:44px}.stat:hover{border-color:var(--ink)}.stat[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}.stat em{display:block;font-style:normal;font-size:13px;font-weight:700;margin-top:6px;text-decoration:underline}
+.slab{cursor:pointer}
+.stat b{display:block;font-size:26px;line-height:1.1;white-space:nowrap}
+.stat span{font-size:14px;color:var(--mut)}
+.empty{border:1px dashed var(--line);border-radius:14px;padding:26px;text-align:center}
+</style>
+<div data-view="conferencia">
+<section class="band" id="res" aria-live="polite">
+<div class="empty mut">Ainda não há nada para conferir. Comece em <button type="button" data-go-v="carregar">Carregar dados</button></div>
+</section>
+
+<style>
+.tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:14px}
+.tabs button{min-height:40px;font-weight:600;background:none}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:700;color:var(--mut);border-bottom:1px solid var(--line);padding:8px 10px 8px 0;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:8px 10px 8px 0;vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bad{color:var(--bad);font-weight:700}.ok{color:var(--ok);font-weight:700}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.tools input[type=search]{min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);font-size:16px;flex:1 1 220px}
+td input.pr{width:90px;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;text-align:right;background:var(--bg)}
+td input.nt{width:100%;min-width:140px;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);font-size:14px}
+input[type=checkbox]{width:22px;height:22px;accent-color:#101418}
+tr.res td{opacity:.55}
+.tools select{flex:0 0 auto}
+details{margin-top:22px}summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.set label{display:block;margin:12px 0 4px;font-weight:600}
+.set input[type=number]{width:90px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg)}
+</style>
+<section class="band" id="detail" hidden>
+<div class="tabs" role="tablist" id="tabs"></div>
+<div class="tools"><select id="mes" aria-label="Mês da atividade"></select><label style="display:flex;gap:6px;align-items:center;min-height:44px"><input type="checkbox" id="showRes"> esconder resolvidos</label><input id="q" type="search" placeholder="Filtrar por NHC, ato, financiador…" aria-label="Filtrar"><button id="exp" type="button">Exportar Excel</button><button id="copy" type="button">Copiar tabela</button><button id="ped" type="button" class="pri">Redigir pedido</button><span id="expMsg" class="mut" style="font-size:14px"></span></div>
+<div id="pedBox" class="card" hidden style="margin-bottom:16px">
+<h3 style="font-size:20px;margin:0 0 4px">Pedido de regularização</h3>
+<p class="mut" style="margin:0 0 10px;font-size:14px">Um texto por unidade, com os atos em falta, os pagos abaixo do habitual e os descontos por resolver do mês escolhido acima. Pode editar antes de copiar.</p>
+<div id="pedList"></div>
+<div class="row"><button id="pedClose" type="button">Fechar</button></div>
+</div>
+<div class="scroll" id="tbl"></div>
+</section>
+</div>
+
+<style>
+#fatSec h2{font-size:clamp(26px,4vw,34px)}
+.fcard h3{font-size:20px;margin:0 0 2px}
+.fcard .tot{font-size:26px;font-weight:800;white-space:nowrap;margin:8px 0}
+.pf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:10px 0 4px}.pf div{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.pf span{display:block;font-size:13px;color:var(--mut);font-weight:700}.pf b{display:block;font-size:clamp(16px,2.2vw,21px);white-space:nowrap}.pf em{display:block;font-style:normal;font-size:12px;margin-top:2px}
+.fblk{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.fblk h4{margin:0 0 6px;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 12px;font-size:14px;background:var(--bg)}
+.chip button{min-height:32px;min-width:32px;padding:0;border:0;background:none;font-size:18px;line-height:1}
+.fin{min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);font-size:16px}
+.fin.n{width:84px;text-align:right}
+.ticks{display:grid;grid-template-columns:auto repeat(2,minmax(0,1fr));gap:6px 10px;align-items:center;font-size:14px;margin-top:8px}
+.ticks label{display:flex;gap:6px;align-items:center;min-height:36px}
+.fsum td,.fsum th{font-size:13px}
+.fsum .y{color:var(--ok);font-weight:700}.fsum .x{color:var(--mut)}
+</style>
+<div data-view="faturacao" hidden>
+<section class="band" id="fatSec">
+<h2>Faturação e recebimentos</h2>
+<p class="mut" style="margin:6px 0 0">Por mês e por unidade: o que lhe devem, se a fatura já foi emitida e se a transferência já chegou. Nas unidades à hora regista os dias em que foi; nas que pagam à peça, o número de atos.</p>
+<div class="row"><label for="fmes" style="font-weight:700">Mês</label><input type="month" id="fmes" class="fin"></div>
+<div class="grid" id="fatCards" style="margin-top:14px"></div>
+<h3 style="font-size:20px;margin:26px 0 8px">Resumo do ano</h3>
+<div class="scroll" id="fatSum"></div>
+</section>
+</div>
+
+<div data-view="precos" hidden>
+<section class="band">
+<details class="card set" open>
+<summary id="sumP">Regras e tabela de preços</summary>
+<p style="margin:8px 0 0">Médis – Comp. Portug. Saúde: nas consultas aceitam-se 26,25 € e 28,00 € (MEO ACS e Médis – CTT são seguros diferentes). O honorário de cirurgião da Médis é variável e não é comparado.</p>
+<p style="margin:8px 0 0">Todos os exames devem ser pagos, mesmo que apareçam na lista com outro financiador (por exemplo, subsistemas–reembolso). O cruzamento não depende do financiador.</p>
+<div class="row">
+<label for="tolE" style="margin:0">Tolerância de datas nos exames (dias)</label><input type="number" id="tolE" min="0" max="60">
+<label for="tolC" style="margin:0">nas cirurgias (dias)</label><input type="number" id="tolC" min="0" max="90">
+</div>
+<h3 style="font-size:20px;margin:22px 0 6px">Tabela de preços</h3>
+<p class="mut" style="font-size:14px;margin:0">Valores de 2026, das listas de honorários e da sua folha de preços. Atualizam-se com cada lista nova. Toque num valor para o corrigir.</p>
+<div class="row"><input id="qp" type="search" placeholder="Filtrar por ato ou financiador…" aria-label="Filtrar preços" style="flex:1 1 200px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);font-size:16px">
+<select id="up" aria-label="Unidade"><option value="">Évora e Setúbal</option><option value="HME">Évora</option><option value="SET">Setúbal</option></select></div>
+<div class="scroll" id="tblP" style="margin-top:10px"></div>
+<button id="resetPr" type="button" style="margin-top:12px">Repor preços de origem</button>
+</details>
+<div class="card" style="margin-top:18px">
+<h2>Cópia do registo</h2>
+<p class="mut" style="margin:0">Para passar os dados entre esta aplicação e a versão offline (ou guardar uma cópia): descarregue o registo num ficheiro e junte-o do outro lado. Juntar não apaga nada: acrescenta o que falta.</p>
+<div class="row"><button type="button" id="bkOut">Descarregar registo</button><label class="drop" style="min-height:44px">Juntar registo de um ficheiro<input type="file" id="bkIn" accept=".json,application/json" hidden></label><button type="button" id="bkCopy">Copiar registo</button></div>
+<label for="bkPaste" style="display:block;font-weight:700;margin-top:12px">Colar registo</label>
+<textarea id="bkPaste" rows="3" placeholder="Cole aqui o registo copiado na outra versão" style="width:100%;font-size:16px"></textarea>
+<div class="row"><button type="button" id="bkPasteGo" class="pri">Juntar o que colei</button></div>
+<p class="mut" id="bkMsg" style="font-size:14px;margin:6px 0 0" aria-live="polite"></p>
+</div>
+</section>
+</div>
+
+<script type="application/json" id="tar">{"t": [["HME", "CONS00079", "ADSE, I.P. - AMB", 24.5], ["HME", "CONS00079", "AEGON SANTANDER (FHC)", 30.1], ["HME", "CONS00079", "ALLIANZ PORTUGAL", 28.0], ["HME", "CONS00079", "GENERALI SEGUROS (SINISTROS)", 20.0], ["HME", "CONS00079", "IASFA - CE", 24.5], ["HME", "CONS00079", "LIGA DOS COMBATENTES", 24.5], ["HME", "CONS00079", "LUSITÂNIA (ADV)", 28.0], ["HME", "CONS00079", "MEO ACS - MÉDIS", 26.25], ["HME", "CONS00079", "MGEN (ADV)", 28.0], ["HME", "CONS00079", "MULTICARE-SEGUROS DE SAUDE SA", 29.05], ["HME", "CONS00079", "MÉDIS - COMP PORTUG SAUDE", 28.0], ["HME", "CONS00079", "MÉDIS - CTT", 24.5], ["HME", "CONS00079", "PARTICULAR", 57.75], ["HME", "CONS00079", "PROTOCOLO COLABORADOR", 10.5], ["HME", "CONS00079", "REAL VIDA SEGUROS (ADV)", 28.0], ["HME", "CONS00079", "SAD GNR - AMB", 24.5], ["HME", "CONS00079", "SAD PSP - AMB", 24.5], ["HME", "CONS00079", "SAMS QUADROS", 29.05], ["HME", "CONS00079", "SANTA CASA MISERICORDIA EVORA", 24.5], ["HME", "CONS00079", "SERV. SOC. DA CGD (ADV)", 28.0], ["HME", "CONS00079", "SIND. BANCA SEGUROS TEC. (ADV)", 28.0], ["HME", "CONS00079", "TRANQ. (ADV/GEN)", 28.0], ["HME", "CONS00079", "VICTORIA SEGUROS SA (FHC)", 30.1], ["HME", "CONS00080", "ADSE, I.P. - AMB", 24.5], ["HME", "CONS00080", "ALLIANZ PORTUGAL", 28.0], ["HME", "CONS00080", "ASISA (ADV)", 28.0], ["HME", "CONS00080", "FIDELIDADE(ACIDENTES TRABALHO)", 20.0], ["HME", "CONS00080", "GENERALI SEGUROS (SINISTROS)", 20.0], ["HME", "CONS00080", "IASFA - CE", 24.5], ["HME", "CONS00080", "LIGA DOS COMBATENTES", 24.5], ["HME", "CONS00080", "MEO ACS - MÉDIS", 26.25], ["HME", "CONS00080", "MGEN (ADV)", 28.0], ["HME", "CONS00080", "MUDUM (ADV)", 28.0], ["HME", "CONS00080", "MULTICARE-SEGUROS DE SAUDE SA", 29.05], ["HME", "CONS00080", "MÉDIS - COMP PORTUG SAUDE", 28.0], ["HME", "CONS00080", "MÉDIS - CTT", 24.5], ["HME", "CONS00080", "OUTROS PRIVADOS", 26.95], ["HME", "CONS00080", "PARTICULAR", 57.75], ["HME", "CONS00080", "PLANICARE (ADV)", 29.75], ["HME", "CONS00080", "PROTOCOLO COLABORADOR", 10.5], ["HME", "CONS00080", "SAD GNR - AMB", 24.5], ["HME", "CONS00080", "SAMS QUADROS", 29.05], ["HME", "CONS00080", "SANTA CASA MISERICORDIA EVORA", 24.5], ["HME", "CONS00080", "SIND. BANCA SEGUROS TEC. (ADV)", 28.0], ["HME", "CONS00080", "TRANQ. (ADV/GEN)", 28.0], ["HME", "CONS00080", "VICTORIA SEGUROS SA (FHC)", 30.1], ["HME", "CONS01145", "AEGON SANTANDER (FHC)", 35.0], ["HME", "CONS01145", "OUTROS PRIVADOS", 42.0], ["HME", "CONS01145", "PARTICULAR", 57.75], ["HME", "CONS01145", "PROTOCOLO COLABORADOR", 10.5], ["HME", "CONS01145", "SUBSISTEMAS PÚBLICOS–REEMBOLSO", 42.0], ["HME", "CONS01146", "OUTROS PRIVADOS", 42.0], ["HME", "CONS01146", "SUBSISTEMAS PÚBLICOS–REEMBOLSO", 42.0], ["HME", "CONS01146", "VICTORIA SEGUROS SA (FHC)", 35.0], ["HME", "CONSPO", "ADSE, I.P. - AMB", 24.5], ["HME", "CONSPO", "IASFA - CE", 24.5], ["HME", "CONSPO", "LIGA DOS COMBATENTES", 24.5], ["HME", "CONSPO", "SAD GNR - AMB", 24.5], ["HME", "EXOFTL004", "ADSE, I.P. - AMB", 2.19], ["HME", "EXOFTL012", "ADSE, I.P. - AMB", 10.5], ["HME", "EXOFTL012", "IASFA - CE", 10.5], ["HME", "EXOFTL012", "LIGA DOS COMBATENTES", 10.5], ["HME", "EXOFTL012", "MUDUM (ADV)", 23.2], ["HME", "EXOFTL012", "MULTICARE-SEGUROS DE SAUDE SA", 17.44], ["HME", "EXOFTL012", "MÉDIS - COMP PORTUG SAUDE", 23.96], ["HME", "EXOFTL012", "MÉDIS - CTT", 17.16], ["HME", "EXOFTL012", "PARTICULAR", 53.6], ["HME", "EXOFTL012", "SAD GNR - AMB", 10.5], ["HME", "EXOFTL012", "SANTA CASA MISERICORDIA EVORA", 42.88], ["HME", "EXOFTL012", "SERV. SOC. DA CGD (ADV)", 23.2], ["HME", "EXOFTL012", "SIND. BANCA SEGUROS TEC. (ADV)", 23.2], ["HME", "EXOFTL020", "SUBSISTEMAS PÚBLICOS–REEMBOLSO", 62.24], ["HME", "EXOFTL021", "ADSE, I.P. - AMB", 9.5], ["HME", "EXOFTL021", "MULTICARE-SEGUROS DE SAUDE SA", 20.8], ["HME", "EXOFTL021", "SAD GNR - AMB", 9.5], ["HME", "EXOFTL027", "ADSE, I.P. - AMB", 14.7], ["HME", "EXOFTL027", "LIGA DOS COMBATENTES", 14.7], ["HME", "EXOFTL027", "MUDUM (ADV)", 20.4], ["HME", "EXOFTL027", "MULTICARE-SEGUROS DE SAUDE SA", 21.6], ["HME", "EXOFTL027", "MÉDIS - COMP PORTUG SAUDE", 19.32], ["HME", "EXOFTL027", "PARTICULAR", 40.8], ["HME", "EXOFTL027", "SAD GNR - AMB", 14.7], ["HME", "EXOFTL027", "SANTA CASA MISERICORDIA EVORA", 31.49], ["HME", "EXOFTL027", "SIND. BANCA SEGUROS TEC. (ADV)", 20.4], ["HME", "EXOFTL027", "TRANQ. (ADV/GEN)", 20.4], ["HME", "EXOFTL034", "ADSE, I.P. - AMB", 14.7], ["HME", "EXOFTL034", "LIGA DOS COMBATENTES", 14.7], ["HME", "EXOFTL034", "MEO ACS - MÉDIS", 16.8], ["HME", "EXOFTL034", "MULTICARE-SEGUROS DE SAUDE SA", 22.84], ["HME", "EXOFTL034", "MÉDIS - COMP PORTUG SAUDE", 16.8], ["HME", "EXOFTL034", "PARTICULAR", 41.6], ["HME", "EXOFTL034", "SAD GNR - AMB", 14.7], ["HME", "EXOFTL034", "SIND. BANCA SEGUROS TEC. (ADV)", 18.4], ["HME", "EXOFTL034", "TRANQ. (ADV/GEN)", 18.4], ["HME", "EXOFTL034", "VICTORIA SEGUROS SA (FHC)", 24.4], ["HME", "HON1AJ", "ADSE, I.P. - AMB", 72.5], ["HME", "HONCIR", "ADSE, I.P. - AMB", 400.0], ["HME", "HONCIR", "IASFA - CE", 400.0], ["HME", "HONCIR", "LIGA DOS COMBATENTES", 400.0], ["HME", "HONCIR", "PLANICARE (ADV)", 489.0], ["HME", "HONCIR", "SAD GNR - AMB", 400.0], ["HME", "OFT460515", "ADSE, I.P. - AMB", 63.0], ["HME", "OFTLTOM38", "FIDELIDADE(ACIDENTES TRABALHO)", 36.08], ["HME", "OFTLTOM38", "MUDUM (ADV)", 42.0], ["HME", "OFTLTOM38", "MULTICARE-SEGUROS DE SAUDE SA", 36.08], ["HME", "OFTLTOM38", "MÉDIS - COMP PORTUG SAUDE", 37.8], ["HME", "OFTLTOM38", "PLANICARE (ADV)", 46.0], ["HME", "OFTLTOM38", "REAL VIDA SEGUROS (ADV)", 42.0], ["HME", "OFTLTOM38", "SERV. SOC. DA CGD (ADV)", 42.0], ["HME", "OFTLTOM38", "SIND. BANCA SEGUROS TEC. (ADV)", 42.0], ["HME", "OFTLTOM38", "SUBSISTEMAS PÚBLICOS–REEMBOLSO", 39.4], ["HME", "OFTLTOM38", "TRANQ. (ADV/GEN)", 42.0], ["HME", "PFOFT84", "ADSE, I.P. - AMB", 70.0], ["SET", "AMPOFT01", "MULTICARE-SEGUROS DE SAUDE SA", 28.0], ["SET", "CONS00079", "ADSE, I.P. - AMB", 24.5], ["SET", "CONS00079", "GENERALI SEGUROS (SINISTROS)", 20.0], ["SET", "CONS00079", "IASFA - CE", 24.5], ["SET", "CONS00079", "MGEN (ADV)", 28.0], ["SET", "CONS00079", "MULTICARE-SEGUROS DE SAUDE SA", 29.05], ["SET", "CONS00079", "PARTICULAR", 64.75], ["SET", "CONS00079", "SAD PSP - AMB", 24.5], ["SET", "CONS00079", "VICTORIA SEGUROS SA (FHC)", 30.1], ["SET", "CONS00080", "ADSE, I.P. - AMB", 24.5], ["SET", "CONS00080", "IASFA - CE", 24.5], ["SET", "CONS00080", "MULTICARE-SEGUROS DE SAUDE SA", 29.05], ["SET", "CONS00080", "MÉDIS - COMP PORTUG SAUDE", 28.0], ["SET", "CONS00080", "PARTICULAR", 61.25], ["SET", "CONS00080", "TRANQ. (ADV/GEN)", 28.0], ["SET", "CONS01145", "OUTROS PRIVADOS", 35.0], ["SET", "CONS01145", "SUBSISTEMAS PÚBLICOS–REEMBOLSO", 42.0], ["SET", "EXOFTL012", "SUBSISTEMAS PÚBLICOS–REEMBOLSO", 19.8], ["SET", "OFTLTOM38", "MGEN (ADV)", 42.0], ["SET", "OFTLTOM38", "SUBSISTEMAS PÚBLICOS–REEMBOLSO", 39.4], ["SET", "OFTLTOP37", "MGEN (ADV)", 79.0], ["SET", "OFTLTOP37", "PARTICULAR", 39.6], ["SET", "OFTLTOP37", "SUBSISTEMAS PÚBLICOS–REEMBOLSO", 28.72], ["HME", "CONS00079", "TRUST (SINISTROS) - ACORDO", 21.0], ["HME", "CONS00080", "TRUST (SINISTROS) - ACORDO", 21.0], ["SET", "CONS00079", "TRUST (SINISTROS) - ACORDO", 21.0], ["SET", "CONS00080", "TRUST (SINISTROS) - ACORDO", 21.0], ["HME", "HON1AJ", "SAD GNR - AMB", 72.5], ["HME", "HON1AJ", "SAD PSP - AMB", 72.5], ["HME", "HON1AJ", "IASFA - CE", 72.5], ["HME", "HON1AJ", "LIGA DOS COMBATENTES", 72.5], ["HME", "HON1AJ", "SERV. SOC. DA CGD (ADV)", 72.5], ["HME", "HON1AJ", "MEO ACS - MÉDIS", 168], ["HME", "HON1AJ", "MÉDIS - CTT", 107.86], ["HME", "HON1AJ", "MÉDIS - COMP PORTUG SAUDE", 75.68], ["HME", "HON1AJ", "MULTICARE-SEGUROS DE SAUDE SA", 100], ["HME", "HON1AJ", "PARTICULAR", 103.88], ["HME", "HON1AJ", "TRANQ. (ADV/GEN)", 98], ["HME", "HON1AJ", "MGEN (ADV)", 98], ["HME", "HON1AJ", "MUDUM (ADV)", 98], ["HME", "HON1AJ", "PLANICARE (ADV)", 98], ["HME", "HON1AJ", "LUSITÂNIA (ADV)", 98], ["HME", "HON1AJ", "SIND. BANCA SEGUROS TEC. (ADV)", 98], ["HME", "HON1AJ", "ASISA (ADV)", 98], ["HME", "HON1AJ", "REAL VIDA SEGUROS (ADV)", 98], ["HME", "HON1AJ", "BNP PARIBAS CARDIF (ADV)", 98], ["HME", "HON1AJ", "UNA SEGUROS (ADV)", 98], ["HME", "HONCIR", "SAD PSP - AMB", 400], ["HME", "HONCIR", "MÉDIS - CTT", 539.28], ["HME", "HONCIR", "MULTICARE-SEGUROS DE SAUDE SA", 500], ["HME", "HONCIR", "PARTICULAR", 519.4], ["HME", "HONCIR", "ALLIANZ PORTUGAL", 489], ["HME", "HONCIR", "TRANQ. (ADV/GEN)", 489], ["HME", "HONCIR", "MGEN (ADV)", 489], ["HME", "HONCIR", "MUDUM (ADV)", 489], ["HME", "HONCIR", "LUSITÂNIA (ADV)", 489], ["HME", "HONCIR", "SIND. BANCA SEGUROS TEC. (ADV)", 489], ["HME", "HONCIR", "ASISA (ADV)", 489], ["HME", "HONCIR", "REAL VIDA SEGUROS (ADV)", 489], ["HME", "HONCIR", "BNP PARIBAS CARDIF (ADV)", 489], ["HME", "HONCIR", "UNA SEGUROS (ADV)", 489]], "d": {"CONS00080": "Consulta de Oftalmologia - Seg.", "CONS00079": "Consulta de Oftalmologia - 1ª", "CONS01145": "Consulta de Oftalmologia - Pediátrica 1ª", "CONSPO": "1ª Consulta pós-operatória", "CONS01146": "Consulta de Oftalmologia - Pediátrica Seg.", "EXOFTL027": "Biomicroscopia Especular", "EXOFTL034": "Biometria Oftalmica Por Ecografia Linear C/Cál Potência", "EXOFTL012": "Perimetria computadorizada", "EXOFTL021": "Retinografia", "OFTLTOM38": "Tomografia Ócular Coerente (OCT)", "EXOFTL004": "Sessão de tratamento ortóptico ou pleóptico", "OFT460515": "Capsulotomia Yag (por sessão)", "EXOFTL020": "Angiografia Fluoresceínica, Fotog. Seriadas, Relatório Médico", "HONCIR": "Honorários Cirurgião", "HON1AJ": "Honorários 1º Ajudante", "PFOFT84": "PF - Injec Subst Vitreo V/Pars Plana (Inclui Aflibercept)", "OFTLTOP37": "Topografia Corneana - um olho", "AMPOFT01": "A.M.P. - Cons. Oftalmologia - Diurno - CG"}}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[ªº°]/g,'').replace(/[–—]/g,'-').replace(/\s+/g,' ').trim();
+const eur=v=>v==null||isNaN(v)?'—':v.toLocaleString('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const fmtD=d=>d?String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+d.getFullYear():'';
+const store={get(k,d){try{const v=localStorage.getItem('hon_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('hon_'+k,JSON.stringify(v))}catch(e){}}};
+
+const LABEL={CONS00079:'Consulta 1ª',CONS00080:'Consulta seg.',CONS01145:'Pediátrica 1ª',CONS01146:'Pediátrica seg.',CONSPO:'1ª pós-operatória',AMPOFT01:'AMP',PFOFT84:'Injeção intravítrea',OFT460515:'Capsulotomia YAG',OFTLTOM38:'OCT',OFTLTOP37:'Topografia',EXOFTL034:'Biometria',EXOFTL027:'Microscopia especular',EXOFTL012:'Perimetria',EXOFTL021:'Retinografia',EXOFTL020:'Angiografia',EXOFTL004:'Ortóptica',HONCIR:'Cirurgia (cirurgião)',HON1AJ:'Ajuda de cirurgia',C46010020:'Pneumopexia'};
+const lab=c=>LABEL[c]||c;
+const ACTS=[[/\bajuda|ajudante/,'HON1AJ'],[/cirurgi/,'HONCIR'],[/pediatrica seg/,'CONS01146'],[/pediatrica 1/,'CONS01145'],[/pos.?operat/,'CONSPO'],[/vitreo/,'PFOFT84'],[/capsulotomia|laser yag/,'OFT460515'],[/tomografia ocular|\(oct\)/,'OFTLTOM38'],[/topografia corne/,'OFTLTOP37'],[/biometria/,'EXOFTL034'],[/especular/,'EXOFTL027'],[/perimetria/,'EXOFTL012'],[/angiografia/,'EXOFTL020'],[/retinografia/,'EXOFTL021'],[/ortoptic|pleoptic/,'EXOFTL004'],[/oftalmologia - seg/,'CONS00080'],[/oftalmologia - 1/,'CONS00079'],[/consulta.*(seg\b|seguimento|subsequente)/,'CONS00080'],[/consulta.*(1\s*a\b|primeira)/,'CONS00079']];
+const CONS=['CONS00079','CONS00080','CONS01145','CONS01146','CONSPO','AMPOFT01'];
+const catOf=c=>CONS.includes(c)?'cons':c==='HONCIR'||c==='HON1AJ'?'cir':c==='PFOFT84'||c==='OFT460515'?'proc':'exame';
+const RE_D=/(\d{2})[-\/.](\d{2})[-\/.](\d{4})/, RE_N=/(?<![\dA-Za-z])(1\d{8})(?!\d)/, RE_H=/\b(\d{2}:\d{2})(?::\d{2})?\b/;
+const mkD=(d,m,y)=>new Date(+y,+m-1,+d);
+const unitOf=(s,def)=>{const n=' '+norm(s)+' ';return /setubal| set | set\)|-set|\bhls\b/.test(n)?'SET':/evora|misericordia|\bhme\b/.test(n)?'HME':def};
+
+const TAR=JSON.parse($('#tar').textContent);
+const S={fat:null,paid:[],pfiles:[],acts:[],afiles:[],src:'agenda',tab:'falta',rows:[],notes:{},mes:'',over:store.get('over',{}),
+  tolE:store.get('tolE',10),tolC:store.get('tolC',31)};
+
+// ---------- registo persistente ----------
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const fromIso=s=>{const m=String(s).match(/(\d{4})-(\d{2})-(\d{2})/);return m?new Date(+m[1],+m[2]-1,+m[3]):null};
+const encA=r=>[r.u,iso(r.date),r.nhc,r.code,r.st,r.fin,r.h,r.src],decA=a=>({u:a[0],date:fromIso(a[1]),nhc:a[2],code:a[3],st:a[4],fin:a[5],h:a[6],src:a[7]});
+const encP=r=>[r.u,r.date?iso(r.date):'',r.nhc,r.code,r.fin,r.h,r.e||'',r.desc||''],decP=a=>({u:a[0],date:fromIso(a[1]),nhc:a[2],code:a[3],fin:a[4],h:a[5],e:a[6],desc:a[7]});
+const P={db:null,col:null,mode:'local',ntimer:null};
+const LKEY='hon_registo';
+const lget=()=>{try{return JSON.parse(localStorage.getItem(LKEY))||{src:{},notas:{},config:null}}catch(e){return {src:{},notas:{},config:null}}};
+const lput=o=>{try{localStorage.setItem(LKEY,JSON.stringify(o));return true}catch(e){return false}};
+function persistMsg(t){$('#persist').textContent=t}
+function modeMsg(){persistMsg(P.mode==='db'?'Registo guardado na sua conta Claude (privado, só visível para si).':'Registo guardado neste navegador. Noutro computador ou navegador começa vazio.')}
+async function wr(fn,local){if(P.mode==='db'){try{await fn();return}catch(e){P.mode='local';persistMsg('Não foi possível guardar na conta; passo a guardar neste navegador.')}}const o=lget();local(o);if(!lput(o))persistMsg('Atenção: não foi possível guardar o registo neste navegador.')}
+const srcDoc=s=>({kind:s.kind,name:s.name,added:s.added,mes:s.mes||'',rows:s.kind==='P'?s.rows.map(encP):s.rows.map(encA)});
+const saveSrc=s=>wr(()=>P.col.doc('src-'+s.id).set(srcDoc(s)),o=>{o.src[s.id]=srcDoc(s)});
+const delSrc=s=>wr(()=>P.col.doc('src-'+s.id).delete(),o=>{delete o.src[s.id]});
+function saveNotes(){clearTimeout(P.ntimer);P.ntimer=setTimeout(async()=>{const dirty=P.dirty||{};P.dirty={};
+  if(P.mode==='db'){try{const ref=P.col.doc('notas');let cur={};try{const s=await ref.get();const d=s&&(typeof s.data==='function'?s.data():s);cur=JSON.parse(JSON.stringify((d&&d.m)||{}))}catch(e){cur=JSON.parse(JSON.stringify(S.notes))}
+      let changed=false;for(const k in dirty){if(dirty[k]==null){if(k in cur){delete cur[k];changed=true}}else{cur[k]=dirty[k];changed=true}}
+      const extra=Object.keys(cur).some(k=>!(k in S.notes))||Object.keys(S.notes).some(k=>!(k in cur));
+      S.notes=cur;if(changed)await ref.set({m:cur});if(extra){S.keepTab=false;render()}return}catch(e){P.mode='local';persistMsg('Não foi possível guardar na conta; passo a guardar neste navegador.')}}
+  const o=lget();o.notas=S.notes;lput(o)},500)}
+const cfg=()=>({over:S.over,tolE:S.tolE,tolC:S.tolC,imp:S.imp||[]});
+let ftimer=null;function saveFat(){clearTimeout(ftimer);ftimer=setTimeout(()=>wr(()=>P.col.doc('faturacao').set(S.fat),o=>{o.fat=S.fat}),700)}
+const saveCfg=()=>wr(()=>P.col.doc('config').set(cfg()),o=>{o.config=cfg()});
+function applyDoc(id,d){if(!d)return;try{d=JSON.parse(JSON.stringify(d))}catch(e){}
+  if(id.startsWith('src-')){const s={id:id.slice(4),kind:d.kind,name:d.name,added:d.added,mes:d.mes||'',rows:(d.rows||[]).map(d.kind==='P'?decP:decA)};
+    if(s.kind==='P'){s.n=s.rows.length;s.t=s.rows.reduce((a,x)=>a+(x.h||0),0);S.pfiles.push(s)}else{s.n=s.rows.length;S.afiles.push(s)}}
+  else if(id==='notas')S.notes=d.m||{};
+  else if(id==='faturacao'){S.fat=d}
+  else if(id==='config'){if(d.over)S.over=d.over;if(d.tolE!=null)S.tolE=d.tolE;if(d.tolC!=null)S.tolC=d.tolC;if(d.imp)S.imp=d.imp}}
+async function openStore(){
+  try{if(window.claude&&window.claude.use){const [db,u]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
+    const id=db&&u?await u.id():null;if(id){P.db=db;P.col=db.collection('data/users/'+id);
+      const snap=await Promise.race([P.col.get(),new Promise((_,j)=>setTimeout(()=>j({code:'timeout'}),10000))]);
+      P.mode='db';snap.docs.forEach(d=>applyDoc(d.id,d.data()))}}}catch(e){P.mode='local'}
+  if(P.mode==='local'){const o=lget();for(const k in o.src)applyDoc('src-'+k,o.src[k]);applyDoc('notas',{m:o.notas||{}});if(o.config)applyDoc('config',o.config);if(o.fat)applyDoc('faturacao',o.fat)}
+  P.ready=true;setTimeout(()=>{try{syncCheck()}catch(e){}},0);
+  S.pfiles.sort((a,b)=>a.added-b.added);S.afiles.sort((a,b)=>a.added-b.added);
+  $('#tolE').value=S.tolE;$('#tolC').value=S.tolC;modeMsg();rebuild();importFile()}
+async function importFile(){let j;try{const r=await fetch('import.json',{cache:'no-store'});if(!r.ok)return;j=await r.json()}catch(e){return}
+  S.imp=S.imp||[];let n=0,ch=false;
+  for(const s of j.sources||[]){if(S.imp.includes(s.id)||S.pfiles.some(x=>x.id===s.id)||S.afiles.some(x=>x.id===s.id))continue;
+    const o={id:s.id,kind:s.kind,name:s.name,added:s.added,mes:s.mes||'',rows:s.rows.map(s.kind==='P'?decP:decA)};o.n=o.rows.length;
+    if(o.kind==='P'){o.t=o.rows.reduce((a,x)=>a+(x.h||0),0);S.pfiles.push(o)}else S.afiles.push(o);
+    await saveSrc(o);S.imp.push(s.id);n+=o.n;ch=true}
+  const fp=j.finPatch||{};for(const s of S.afiles){let m=false;for(const r of s.rows)if(!r.fin&&fp[r.nhc]){r.fin=fp[r.nhc];m=true}if(m){await saveSrc(s);ch=true}}
+  if(ch){await saveCfg();S.pfiles.sort((a,b)=>a.added-b.added);S.afiles.sort((a,b)=>a.added-b.added);rebuild();if(n)persistMsg(`Importados ${n} registos (setembro a novembro). `+$('#persist').textContent)}}
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+// ---------- financiadores e preços ----------
+function finList(){const s=new Set(TAR.t.map(r=>r[2]));S.paid.forEach(p=>p.fin&&s.add(p.fin));return [...s].sort((a,b)=>b.length-a.length)}
+function finIn(line){const n=norm(line);for(const f of finList()){if(n.includes(norm(f)))return f}return ''}
+function tariff(){const m={};for(const [u,c,f,v] of TAR.t)m[u+'|'+c+'|'+norm(f)]=v;
+  const g={};for(const p of S.paid){if(p.h<=0)continue;const k=p.u+'|'+p.code+'|'+norm(p.fin);(g[k]=g[k]||{})[p.h]=((g[k]||{})[p.h]||0)+1}
+  for(const k in g){const e=Object.entries(g[k]).sort((a,b)=>b[1]-a[1]);m[k]=+e[0][0]}
+  for(const k in S.over)m[k]=S.over[k];return m}
+function price(T,u,c,f){const k=c+'|'+norm(f);const v=T[u+'|'+k]??T[(u==='SET'?'HME':'SET')+'|'+k];if(v!=null)return v;
+  if(/\(adv/.test(norm(f))){const cnt={};for(const kk in T){const [uu,cc,ff]=kk.split('|');if(cc===c&&/\(adv/.test(ff))cnt[T[kk]]=(cnt[T[kk]]||0)+(uu===u?2:1)}const e=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);if(e.length)return +e[0][0]}
+  return null}
+const ACCEPT=[{f:n=>n.includes('medis - comp'),c:['CONS00079','CONS00080'],v:[26.25,28]}];
+const VARIAVEL=(fin,code)=>code==='HONCIR'&&norm(fin).includes('medis - comp');
+const accepted=(fin,code,v)=>{const n=norm(fin);return VARIAVEL(fin,code)||ACCEPT.some(r=>r.f(n)&&r.c.includes(code)&&r.v.some(x=>Math.abs(x-v)<.009))};
+function priceAny(T,u,c){if(c==='HON1AJ')return 72.5;if(c==='HONCIR')return 400;const v={};for(const k in T){const [uu,cc]=k.split('|');if(cc===c)v[T[k]]=(v[T[k]]||0)+(uu===u?2:1)}const e=Object.entries(v).sort((a,b)=>b[1]-a[1]);return e.length?+e[0][0]:null}
+
+// ---------- leitura ----------
+function rowsToLines(rows){return rows.map(r=>r.map(c=>c instanceof Date?fmtD(c):c).join('\t'))}
+function parseActs(text,src,def){
+  const lines=String(text).split(/\r?\n/);const out=[];let buf=null;
+  const flush=()=>{if(!buf)return;const k=buf.findIndex(l=>RE_N.test(l));if(k<0){buf=null;return}
+    const j=buf.slice(k).join(' \t ');const n=j.match(RE_N);let d=j.match(RE_D);
+    for(let i=k-1;i>=0&&!d;i--)d=buf[i].match(RE_D);
+    if(!d){buf=null;return}
+    const nl=norm(j);let code='';
+    if(src==='cirurgias')code='HONCIR';else if(src==='ajudas')code='HON1AJ';else{for(const [re,c] of ACTS)if(re.test(nl)){code=c;break}
+      if(!code){const m=nl.match(/\b(exoftl0\d\d|oftltom38|oftltop37|oft460515|pfoft84|cons0\d{4}|conspo)\b/);if(m)code=m[1].toUpperCase()}}
+    if(!code){buf=null;return}
+    const st=/faltou/.test(nl)?'F':/nao atendido/.test(nl)?'N':/\bmarcado\b/.test(nl)&&!/concluido|finalizado/.test(nl)?'M':/nao iniciado|a decorrer|por relatar/.test(nl)&&!/finalizado|concluido/.test(nl)?'P':'C';
+    const h=(j.match(RE_H)||[])[1]||'';
+    out.push({u:unitOf(j,def),date:mkD(d[1],d[2],d[3]),nhc:n[1],code,st,fin:finIn(j),src,h});buf=null};
+  for(const l of lines){if(!l.trim())continue;const hasN=RE_N.test(l),hasD=RE_D.test(l);
+    if(!buf){if(hasN||hasD)buf=[l];continue}
+    const bj=buf.join(' ');if((hasN&&RE_N.test(bj))||(hasD&&RE_D.test(bj)&&RE_N.test(bj)&&!hasN&&src!=='cirurgias')){flush();buf=[l]}else buf.push(l)}
+  flush();return out}
+function num(v){if(typeof v==='number')return v;return parseFloat(String(v).replace(/\s|€/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.'))}
+function parsePaid(rows){const H=rows.findIndex(r=>r.some(c=>norm(c)==='nhc'));if(H<0)return [];
+  const hd=rows[H].map(norm),ix=k=>hd.findIndex(h=>h.startsWith(k));
+  const I={u:ix('unidade'),d:ix('data'),n:ix('nhc'),c:ix('codigo'),de:ix('descricao'),f:ix('financiador'),h:ix('honorario'),cl:ix('classe'),r:ix('regra'),e:ix('episodio')};
+  return rows.slice(H+1).filter(r=>r[I.n]!==''&&r[I.n]!=null).map(r=>{let d=r[I.d];if(!(d instanceof Date)){const m=String(d).match(RE_D);d=m?mkD(m[1],m[2],m[3]):null}
+    return {u:unitOf(r[I.u],'HME'),date:d,nhc:String(r[I.n]).trim(),code:String(r[I.c]).trim(),desc:r[I.de],fin:String(r[I.f]||'').trim(),h:num(r[I.h]),e:I.e>=0?String(r[I.e]):''}})}
+
+// ---------- leitor .xlsx sem biblioteca (para usar offline) ----------
+const MiniXLSX={async unzip(buf){const d=new DataView(buf),u8=new Uint8Array(buf);let e=buf.byteLength-22;while(e>0&&d.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('zip');
+    const n=d.getUint16(e+10,true);let o=d.getUint32(e+16,true);const files={};
+    for(let i=0;i<n;i++){const meth=d.getUint16(o+10,true),cs=d.getUint32(o+20,true),nl=d.getUint16(o+28,true),xl=d.getUint16(o+30,true),cl=d.getUint16(o+32,true),lo=d.getUint32(o+42,true);
+      const name=new TextDecoder().decode(u8.subarray(o+46,o+46+nl));files[name]={meth,cs,lo};o+=46+nl+xl+cl}
+    const get=async name=>{const f=files[name];if(!f)return null;const ln=d.getUint16(f.lo+26,true),lx=d.getUint16(f.lo+28,true),st=f.lo+30+ln+lx,raw=u8.subarray(st,st+f.cs);
+      if(f.meth===0)return new TextDecoder().decode(raw);const s=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'));return await new Response(s).text()};
+    return {files,get}},
+  async read(buf){const z=await this.unzip(buf),P=new DOMParser(),X=t=>P.parseFromString(t,'application/xml');
+    const ss=[];const sst=await z.get('xl/sharedStrings.xml');if(sst)X(sst).querySelectorAll('si').forEach(si=>ss.push([...si.querySelectorAll('t')].map(t=>t.textContent).join('')));
+    const dateSt=new Set();const sty=await z.get('xl/styles.xml');if(sty){const sx=X(sty),cust={};sx.querySelectorAll('numFmts numFmt').forEach(f=>cust[f.getAttribute('numFmtId')]=f.getAttribute('formatCode')||'');
+      [...sx.querySelectorAll('cellXfs xf')].forEach((xf,i)=>{const id=+xf.getAttribute('numFmtId');const fc=cust[id]||'';if((id>=14&&id<=22)||(id>=45&&id<=47)||/[dy]/i.test(fc.replace(/"[^"]*"|\[[^\]]*\]/g,'')))dateSt.add(i)})}
+    const wbx=X(await z.get('xl/workbook.xml')),rels=X(await z.get('xl/_rels/workbook.xml.rels')||'<x/>'),sheets=[...wbx.getElementsByTagName('sheet')];
+    let sh=sheets.find(s=>s.getAttribute('name')==='Atividades')||sheets[0];const rid=sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
+    let target=[...rels.getElementsByTagName('Relationship')].find(r=>r.getAttribute('Id')===rid)?.getAttribute('Target')||'worksheets/sheet1.xml';target=target.replace(/^\/?xl\//,'').replace(/^\//,'');
+    const sx=X(await z.get('xl/'+target)),rows=[];const col=ref=>{let c=0;for(const ch of ref.replace(/\d+/g,''))c=c*26+ch.charCodeAt(0)-64;return c-1};
+    sx.querySelectorAll('sheetData row').forEach(r=>{const ri=+r.getAttribute('r')-1,row=[];r.querySelectorAll('c').forEach(c=>{const t=c.getAttribute('t'),s=+c.getAttribute('s')||0,v=c.querySelector('v'),is=c.querySelector('is');
+        let val='';if(t==='s')val=ss[+v?.textContent]??'';else if(t==='inlineStr')val=is?is.textContent:'';else if(t==='str'||t==='b'||t==='e')val=v?v.textContent:'';else if(v){const x=+v.textContent;val=dateSt.has(s)?new Date(Math.round((x-25569)*864e5)+new Date().getTimezoneOffset()*6e4):x}
+        row[col(c.getAttribute('r'))]=val});for(let i=0;i<row.length;i++)if(row[i]===undefined)row[i]='';rows[ri]=row});
+    for(let i=0;i<rows.length;i++)if(!rows[i])rows[i]=[];return rows}};
+async function readFile(f){const b=await f.arrayBuffer();if(/\.(csv|txt)$/i.test(f.name)){const t=new TextDecoder().decode(b);return {text:t,rows:t.split(/\r?\n/).map(l=>l.split(/[;\t]/))}}
+  let rows;if(typeof XLSX!=='undefined'){const wb=XLSX.read(b,{type:'array',cellDates:true});const sh=wb.Sheets['Atividades']||wb.Sheets[wb.SheetNames[0]];rows=XLSX.utils.sheet_to_json(sh,{header:1,defval:'',raw:true})}
+  else rows=await MiniXLSX.read(b);return {rows,text:rowsToLines(rows).join('\n')}}
+
+// ---------- cruzamento ----------
+const dist=(a,b)=>a.length!==b.length?9:[...a].filter((c,i)=>c!==b[i]).length;
+const days=(a,b)=>Math.abs(Math.round((a-b)/864e5));
+function reconcile(){
+  const T=tariff();S.paid.forEach(p=>p.used=false);
+  const seen=new Map();for(const a of S.acts){const k=[a.u,fmtD(a.date),a.nhc,a.code,a.h].join('|'),o=seen.get(k);if(!o||(o.st!=='C'&&a.st==='C'))seen.set(k,a)}const acts=[...seen.values()];
+  const finFor=a=>{if(a.fin)return a.fin;let best=null;for(const o of acts)if(o.nhc===a.nhc&&o.fin){const dd=days(o.date,a.date);if(dd<=20&&(!best||dd<best.d))best={d:dd,f:o.fin}}
+    if(best)return best.f;const p=S.paid.find(p=>p.nhc===a.nhc&&p.fin);return p?p.fin:''};
+  const cov=new Set(S.paid.filter(p=>p.h>0&&p.date).map(p=>p.u+'|'+iso(p.date).slice(0,7)));
+  const rows=[];
+  const order={cir:0,proc:1,cons:2,exame:3};
+  acts.slice().sort((a,b)=>order[catOf(a.code)]-order[catOf(b.code)]||(a.nhc.startsWith('AJ')?1:0)-(b.nhc.startsWith('AJ')?1:0)).forEach(a0=>{const ov=(S.notes[['A',a0.u,iso(a0.date),a0.nhc,a0.code].join('|')]||{}).st,a=ov?{...a0,st:ov,ov:a0.st}:a0;
+    const fin=finFor(a),cat=catOf(a.code);
+    if(a.st!=='C'){rows.push({k:'nao',a,fin,note:{F:'Faltou',M:'Marcado',N:'Não atendido',P:'Por realizar'}[a.st]});return}
+    const tol=cat==='cons'?0:cat==='proc'?3:cat==='cir'?S.tolC:S.tolE,codes=cat==='cons'?CONS:[a.code];
+    const c=S.paid.filter(p=>!p.used&&p.u===a.u&&codes.includes(p.code)&&p.date&&days(p.date,a.date)<=tol&&p.h>0);
+    let m=a.nhc.startsWith('AJ')?c.slice().sort((x,y)=>days(x.date,a.date)-days(y.date,a.date))[0]:(c.find(p=>p.nhc===a.nhc)||c.find(p=>dist(p.nhc,a.nhc)<=1));
+    if(m){m.used=true;const same=m.code===a.code,eA=price(T,m.u,a.code,m.fin)??(same?null:price(T,m.u,a.code,fin)),eP=same?eA:price(T,m.u,m.code,m.fin),exp=[eA,eP].filter(x=>x!=null).reduce((x,y)=>Math.max(x,y),-1),low=exp>=0&&m.h<exp-.009&&!accepted(m.fin,m.code,m.h);
+      const note=!same?(low?'':'pago como '+lab(m.code)+', sem perda'):(VARIAVEL(m.fin,m.code)?'valor variável (Médis)':accepted(m.fin,m.code,m.h)&&Math.abs(m.h-exp)>.009?'valor aceite (Médis)':exp>=0&&m.h>exp+.009?'pago acima do habitual':'');
+      rows.push({k:low?(same?'val':'cod'):'ok',a,fin:m.fin,p:m,exp:exp>=0?exp:null,approx:m.nhc!==a.nhc,note});return}
+    let exp=fin?price(T,a.u,a.code,fin):null,note='';if(VARIAVEL(fin,a.code))note='valor variável (Médis)';else if(exp==null&&cat!=='cons'){exp=priceAny(T,a.u,a.code);if(exp!=null)note='valor aproximado'}
+    rows.push({k:cov.has(a.u+'|'+iso(a.date).slice(0,7))?'falta':'aguarda',a,fin,exp,note})});
+  S.paid.filter(p=>!p.used).forEach(p=>{const exp=price(T,p.u,p.code,p.fin);rows.push({k:p.h<0?'desc':'semreg',p,fin:p.fin,exp})});
+  return rows}
+
+// ---------- apresentação ----------
+const SIT={falta:'Em falta',aguarda:'A aguardar lista',val:'Valor diferente',cod:'Código diferente',desc:'Desconto',semreg:'Pago sem registo',regra:'Não pago por regra',ok:'Pago'};
+const TABS=[['falta','Em falta'],['aguarda','A aguardar lista'],['dif','Pagos abaixo do habitual'],['desc','Descontos'],['semreg','Pagos sem registo'],['ok','Pagos'],['nao','Faltas e marcados']];
+const ACTION=new Set(['falta','val','cod','desc','semreg']);
+const keyOf=r=>r.a?['A',r.a.u,iso(r.a.date),r.a.nhc,r.a.code].join('|'):['P',r.p.u,r.p.date?iso(r.p.date):'',r.p.nhc,r.p.code,r.p.h].join('|');
+const isRes=r=>!!(S.notes[keyOf(r)]||{}).r;
+const mesOf=r=>{if(!r.a&&r.p.lm)return r.p.lm;const d=r.a?r.a.date:r.p.date;return d?iso(d).slice(0,7):''};
+const inMes=r=>!S.mes||mesOf(r)===S.mes;
+const MESES=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const mesLab=m=>MESES[+m.slice(5,7)-1]+' '+m.slice(0,4);
+function fillMes(){const ms=[...new Set(S.rows.map(mesOf).filter(Boolean))].sort().reverse();if(S.mes&&!ms.includes(S.mes))S.mes='';
+  $('#mes').innerHTML='<option value="">Todos os meses</option>'+ms.map(m=>`<option value="${m}"${m===S.mes?' selected':''}>Atividade de ${mesLab(m)}</option>`).join('')}
+function render(){
+  S.rows=(S.paid.length||S.acts.length)?reconcile():[];fillMes();
+  if(!S.paid.length&&!S.acts.length){$('#res').innerHTML='<div class="empty mut">Ainda não há nada para conferir. Comece em <button type="button" data-go-v="carregar">Carregar dados</button></div>';$('#detail').hidden=true;return}
+  const R=S.rows.filter(inMes),open=k=>R.filter(r=>r.k===k&&!isRes(r));
+  const falta=open('falta'),fv=falta.reduce((s,r)=>s+(r.exp||0),0),semP=falta.filter(r=>r.exp==null).length;
+  const sr=open('semreg'),ag=R.filter(r=>r.k==='aguarda'),dif=R.filter(r=>(r.k==='val'||r.k==='cod')&&!isRes(r)),desc=open('desc');
+  const done=R.filter(r=>r.a&&r.a.st==='C'&&r.k!=='aguarda').length,paidOk=R.filter(r=>['ok','val','cod'].includes(r.k)).length;
+  const dv=dif.reduce((s,r)=>s+Math.max(0,(r.exp??r.p.h)-r.p.h),0),dsum=desc.reduce((s,r)=>s+r.p.h,0);
+  {const nA=S.rows.filter(r=>ACTION.has(r.k)&&!isRes(r)).length;const e=$('#vcN');if(e)e.textContent=nA?String(nA):'';e.title=nA?nA+' por resolver':''}
+  $('#res').innerHTML=`<div class="verdict"><div class="slab" data-go="falta" role="button" tabindex="0"><div class="big">${falta.length?esc(falta.length)+' '+(falta.length===1?'ato':'atos'):'Nada em falta'}</div>
+  <p>${falta.length?'realizados e sem pagamento numa lista que já devia incluí-los · cerca de '+esc(eur(fv))+(semP?' (+'+semP+' sem preço conhecido)':''):'Todos os atos de meses com lista recebida estão pagos ou resolvidos.'}</p></div>
+  <div class="stats"><button type="button" class="stat" data-go="aguarda"><b>${ag.length}</b><span>atos a aguardar a lista do mês</span></button>
+  <button type="button" class="stat" data-go="ok"><b>${paidOk} / ${done}</b><span>atos de meses com lista, encontrados pagos</span></button>
+  <button type="button" class="stat" data-go="dif"><b class="${dif.length?'bad':''}">${dif.length}</b><span>pagos abaixo do valor habitual${dv>0.009?' (−'+esc(eur(dv))+')':''}</span>${dif.length?'<em>Ver e resolver</em>':''}</button>
+  <button type="button" class="stat" data-go="desc"><b class="${dsum<0?'bad':''}">${dsum<0?esc(eur(dsum)):'0'}</b><span>descontos por resolver (${desc.length})</span>${desc.length?'<em>Ver e resolver</em>':''}</button>
+  <button type="button" class="stat" data-go="semreg"><b class="${sr.length?'bad':''}">${sr.length}</b><span>pagos sem registo por resolver${sr.length?' ('+esc(eur(sr.reduce((s,r)=>s+(r.p.h||0),0)))+')':''}</span>${sr.length?'<em>Ver e resolver</em>':''}</button></div></div>`;
+  $('#detail').hidden=false;if(S.keepTab){S.keepTab=false;return}drawTab()}
+function rowCells(r){const a=r.a,p=r.p,d=a?a.date:p.date,u=a?a.u:p.u,code=a?a.code:p.code,n=S.notes[keyOf(r)]||{};
+  return {Data:fmtD(d),Unidade:u==='SET'?'Setúbal':'Évora',NHC:a?(a.nhc.startsWith('AJ')?'—'+(p?' (pago: '+p.nhc+')':''):a.nhc+(r.approx&&!a.nhc.startsWith('AJ')?' ≈ '+p.nhc:'')):p.nhc,Ato:(a?lab(code):(LABEL[code]?lab(code):(p.desc||code)))+(r.k==='cod'?' → pago como '+lab(p.code):''),Financiador:r.fin||'—',
+    Estado:r.k==='nao'?r.note:'',Pago:p?p.h:null,Esperado:r.exp??null,Obs:r.note||(r.k==='falta'&&r.exp==null?'sem preço conhecido':'')||(r.k==='semreg'?'na lista, sem registo na atividade':''),Resolvido:n.r?'sim':'',Nota:n.t||''}}
+function drawTab(){
+  const R=S.rows.filter(inMes),show=!$('#showRes').checked;
+  const pick=k=>k==='dif'?r=>r.k==='val'||r.k==='cod':r=>r.k===k;
+  $('#tabs').innerHTML=TABS.map(([k,t])=>{let n='';if(k!=='precos'){const L=R.filter(pick(k));n=L.length}
+    return `<button type="button" role="tab" data-t="${k}" aria-selected="${S.tab===k}">${t}${n!==''?' ('+n+')':''}</button>`}).join('');
+  const q=norm($('#q').value);
+  const act=ACTION.has(S.tab)||S.tab==='dif';
+  const list=R.filter(pick(S.tab)).filter(r=>!act||show||!isRes(r)).map(r=>({r,c:rowCells(r)})).filter(x=>!q||norm(Object.values(x.c).join(' ')).includes(q));
+  if(!list.length){$('#tbl').innerHTML='<p class="mut">Nada nesta lista.</p>';return}
+  const cols=['Data','Unidade','NHC','Ato','Financiador','Estado','Pago','Esperado',...(S.tab==='nao'?[]:['Obs'])].filter(c=>list.some(x=>x.c[c]!=null&&x.c[c]!==''));
+  const money=c=>c==='Pago'||c==='Esperado';
+  $('#tbl').innerHTML=`<table class="stack"><thead><tr>${cols.map(c=>`<th class="${money(c)?'n':''}">${c}</th>`).join('')}${act?'<th>Resolvido</th><th>Nota</th>':''}${S.tab==='nao'?'<th>Corrigir</th>':''}</tr></thead><tbody>${list.map(({r,c})=>{const k=esc(keyOf(r)),res=isRes(r);
+    return `<tr class="${res?'res':''}">${cols.map(h=>money(h)?`<td class="n${h==='Pago'&&c.Pago<0?' bad':''}">${c[h]==null?'':esc(eur(c[h]))}</td>`:`<td>${esc(c[h])}</td>`).join('')}${act?`<td><input type="checkbox" class="rs" data-k="${k}"${res?' checked':''} aria-label="Resolvido"></td><td><input class="nt" data-k="${k}" value="${esc(c.Nota)}" placeholder="ex.: reclamado a 10/12" aria-label="Nota"></td>`:''}${S.tab==='nao'?`<td style="white-space:nowrap">${r.a.st!=='F'?`<button type="button" data-st="F" data-k="${k}">Faltou</button> `:''}<button type="button" class="pri" data-st="C" data-k="${k}">Veio</button></td>`:''}</tr>`}).join('')}</tbody></table>`}
+function drawPrices(){const T=tariff(),q=norm($('#qp').value),uf=$('#up').value;
+  const ks=Object.keys(T).filter(k=>{const [u,c,f]=k.split('|');return (!uf||u===uf)&&(!q||norm(lab(c)+' '+c+' '+f).includes(q))}).sort((a,b)=>{const A=a.split('|'),B=b.split('|');return lab(A[1]).localeCompare(lab(B[1]))||A[2].localeCompare(B[2])||A[0].localeCompare(B[0])});
+  $('#tblP').innerHTML=ks.length?`<table class="stack"><thead><tr><th>Ato</th><th>Financiador</th><th>Unidade</th><th class="n">Valor (€)</th></tr></thead><tbody>${ks.map(k=>{const [u,c,f]=k.split('|');
+    return `<tr><td>${esc(lab(c))}</td><td>${esc(f.toUpperCase())}</td><td>${u==='SET'?'Setúbal':'Évora'}</td><td class="n"><input class="pr" inputmode="decimal" data-k="${esc(k)}" value="${esc(String(T[k]).replace('.',','))}" aria-label="Valor"></td></tr>`}).join('')}</tbody></table>`:'<p class="mut">Nenhum preço com esse filtro.</p>'}
+function pedido(u){const R=S.rows.filter(inMes).filter(r=>!isRes(r)&&(r.a||r.p).u===u);
+  const srt=L=>L.sort((a,b)=>(a.a||a.p).date-(b.a||b.p).date),fd=d=>d?fmtD(d).replace(/-/g,'/'):'';
+  const falta=R.filter(r=>r.k==='falta'),aj=srt(falta.filter(r=>r.a.nhc.startsWith('AJ'))),ft=srt(falta.filter(r=>!r.a.nhc.startsWith('AJ')));
+  const dif=srt(R.filter(r=>r.k==='val'||r.k==='cod')),desc=srt(R.filter(r=>r.k==='desc'));
+  const parts=[];
+  if(ft.length)parts.push('Atos realizados que não constam dos processamentos:\n'+ft.map(r=>`- ${fd(r.a.date)} · NHC ${r.a.nhc} · ${lab(r.a.code)}`).join('\n'));
+  if(aj.length){const g={};aj.forEach(r=>{const d=fd(r.a.date);g[d]=(g[d]||0)+1});parts.push('Ajudas de cirurgia sem pagamento:\n'+Object.entries(g).map(([d,n])=>`- ${d} · ${n} ajuda${n>1?'s':''} de cirurgia`).join('\n'))}
+  if(dif.length)parts.push('Atos pagos com valor inferior ao habitual:\n'+dif.map(r=>`- ${fd(r.a.date)} · NHC ${r.a.nhc} · ${lab(r.a.code)}`).join('\n'));
+  if(desc.length)parts.push('Descontos que peço que esclareçam:\n'+desc.map(r=>`- ${fd(r.p.date)} · NHC ${r.p.nhc} · ${r.p.desc||lab(r.p.code)}`).join('\n'));
+  if(!parts.length)return '';
+  return 'Bom dia,\n\nAo conferir os processamentos de honorários'+(S.mes?' relativos à atividade de '+mesLab(S.mes):'')+', encontrei as seguintes situações. Agradeço que as verifiquem e, se for o caso, as regularizem no próximo processamento.\n\n'+parts.join('\n\n')+'\n\nObrigado.\n\nCom os melhores cumprimentos,\nPedro Filipe Rodrigues'}
+function drawPedido(){const UN={HME:'Hospital da Misericórdia de Évora',SET:'Hospital da Luz Setúbal'};
+  const L=['HME','SET'].map(u=>({u,t:pedido(u)})).filter(x=>x.t);
+  $('#pedList').innerHTML=L.length?L.map(x=>`<h4 style="margin:14px 0 6px;font-size:17px">${UN[x.u]}</h4><textarea class="pedT" data-u="${x.u}" style="min-height:260px"></textarea><div class="row"><button type="button" class="pri pedC" data-u="${x.u}">Copiar texto</button><span class="mut pedM" data-u="${x.u}" style="font-size:14px"></span></div>`).join(''):'<p class="mut">Não há nada por regularizar'+(S.mes?' em '+mesLab(S.mes):'')+'.</p>';
+  L.forEach(x=>{document.querySelector(`.pedT[data-u="${x.u}"]`).value=x.t})}
+function lists(){
+  $('#srcP').innerHTML=S.pfiles.map((f,i)=>`<li><span>${esc(f.name)} · ${f.n} linhas · ${esc(eur(f.t))}<br><label class="mut" style="font-size:14px">Lista da atividade de <input type="month" data-pm="${i}" value="${esc(f.mes||Object.values(f.auto||{})[0]||'')}" aria-label="Mês da lista"></label></span><button type="button" data-rp="${i}">Retirar</button></li>`).join('');
+  $('#srcA').innerHTML=S.afiles.map((f,i)=>`<li><span>${esc(f.name)} · ${f.n} registos</span><button type="button" data-ra="${i}">Retirar</button></li>`).join('')}
+function listMes(f){const c={};f.rows.forEach(r=>{if(!r.date)return;const k=r.u+'|'+iso(r.date).slice(0,7);c[k]=(c[k]||0)+1});const best={};Object.entries(c).forEach(([k,n])=>{const [u,m]=k.split('|');if(!best[u]||n>c[u+'|'+best[u]])best[u]=m});f.auto=best;f.rows.forEach(r=>{r.lm=f.mes||best[r.u]||(r.date?iso(r.date).slice(0,7):'')})}
+function rebuild(){S.pfiles.forEach(listMes);S.paid=S.pfiles.flatMap(f=>f.rows);S.acts=S.afiles.flatMap(f=>f.rows);lists();render();drawFat();drawDias();if(!document.querySelector('[data-view=listas]').hidden)drawListas()}
+
+const MESC=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+function essPrompt(u,m){const y=m.slice(0,4),M=MESC[+m.slice(5,7)-1],ab=MESC[+m.slice(5,7)-1].slice(0,3)+'/'+y.slice(2);
+  const comum=`Usa o teu browser integrado (o Hotmail pedrorodrigues17@hotmail.com e o ESSIplus já têm sessão lá; se o ESSIplus pedir senha ou disser que há sessão noutro browser, pede-me para a introduzir — nunca escrevas a senha tu).
+No ESSIplus (https://essiplus.pt/invoicing/372/invoices) entra sempre pelo botão "Novo Documento" (mudar o endereço à mão dá "Acesso negado"). Tipo Fatura-recibo, série OFT23, data de hoje, Pagamento em branco. O cliente escolhe-se em "Procurar" na lista de fichas e depois "Seleccionar". Os artigos entram por "Inserir Artigo" → Serviço, descrição livre, valor unitário, quantidade 1, IVA Isento, motivo "Isento artigo 9.º do CIVA".
+Vai-me explicando o que fazes, numa linha curta por passo, para eu acompanhar no browser: que email encontraste, que linhas e números leste, que cliente escolheste, o que escreveste em cada campo.
+Antes de gravar cada fatura, mostra-me o resumo (cliente, descrição, valor, linhas de texto) e grava logo, sem esperar por mim: carrega em GRAVAR. NUNCA carregues em Finalizar. Se algo não bater certo (valor, mês, números), pára e pergunta-me.
+No fim, regista o valor de cada rascunho na aplicação Controlo de honorários (artifact d5837931-12d7-439f-8620-db7ce35b0530), para eu o confirmar lá: com db_whoami obtém o meu id e faz um merge no documento data/users/<id>/faturacao com {"m":{"<UNIDADE>|<AAAA-MM>":{"pv":{"h":<valor>}}}}, onde UNIDADE é ${u} e AAAA-MM é o mês de referência da linha${u==='HESE'?' (linhas de cirurgia ou SIGIC vão em "p" em vez de "h")':''}. Não mexas em mais nada desse documento.`;
+  if(u==='HESE')return `Prepara as faturas do HESE no ESSIplus para a atividade de ${M} de ${y}, sem finalizar.
+1. No Hotmail procura o email da ULSAC (prestadores, ulsac.min-saude.pt) "Guia de Processamento" referente a ${M.toLowerCase()} de ${y} e abre o PDF da guia.
+2. Lê todas as linhas de Abonos: descrição, mês de referência (coluna ao lado, ex.: 26/10 = Outubro de 2026), quantidade e valor. Confere com o Total Líquido.
+3. Cria UMA fatura-recibo por cada linha de abono. Cliente: ficha 000013, Unidade Local de Saúde do Alentejo Central, EPE, NIF 508085888. Artigo: "Serviços médicos realizados em <mês de referência da linha> de <ano>", valor = valor da linha.
+${comum}`;
+  return `Prepara a fatura do HBA no ESSIplus para a atividade de ${M} de ${y}, sem finalizar.
+1. No Hotmail procura o email do SRH_CPS@ulslod.min-saude.pt "Honorários Serviços Médicos _ULSLOD ${M} ${y}" (pode haver outros emails da ULSLOD, como Produção Adicional ou TAREFA: trata cada um como uma fatura à parte e diz-me quais encontraste).
+2. Lê a tabela DESCRIÇÃO DE HONORÁRIOS: Mês de Atividade, Total Horas, Total a Emitir €, NE (nota de encomenda), CB (cabimento) e CM (compromisso). Estes números mudam de email para email: usa sempre os do email deste mês.
+3. Cria uma fatura-recibo. Cliente: ficha 000014, ULS Loures - Odivelas, E.P.E., NIF 516726862. Artigo: "Serviços médicos na área de Oftalmologia", valor = Total a Emitir. A seguir, no campo "Texto" por baixo dos artigos, junta duas linhas (com o botão + ao lado):
+   "Nota Encomenda <NE>; Nº Cabimento <CB>"
+   "Nº Compromisso <CM>; ${ab}"
+${comum}`}
+// ---------- faturação ----------
+const FU=[{u:'HME',n:'Hospital da Misericórdia de Évora',t:'lista'},{u:'SET',n:'Hospital da Luz Setúbal',t:'lista'},{u:'HESE',n:'HESE',t:'misto'},{u:'HBA',n:'HBA',t:'horas'}];
+const FDEF=()=>({cfg:{HESE:{vd:148.435,hd:'',eh:'',pc:[{id:'c1',n:'Cirurgia (1º cirurgião)',p:''},{id:'c2',n:'Cirurgia (2º cirurgião)',p:''},{id:'co',n:'Consultas',p:''}]},HBA:{vd:360,hd:'',eh:'',pc:[]}},m:{}});
+const F=()=>{if(!S.fat||!S.fat.cfg)S.fat=FDEF();return S.fat};
+const fmesV=()=>$('#fmes').value||iso(new Date()).slice(0,7);
+const vDia=c=>(+c.hd>0&&+c.eh>0)?(+c.hd)*(+c.eh):(+c.vd||0);
+const rec=(u,m,w)=>{const k=u+'|'+m,f=F();if(!f.m[k]&&w)f.m[k]={d:[],p:{},f:{},t:{},r:{}};return f.m[k]||{d:[],p:{},f:{},t:{},r:{}}};
+function fTot(u,m){const t=FU.find(x=>x.u===u).t,r=rec(u,m);if(t==='lista'){const v=S.paid.filter(p=>p.u===u&&p.lm===m).reduce((s,p)=>s+(p.h||0),0);return {p:v,h:0,tot:v}}
+  const c=F().cfg[u]||{vd:0,pc:[]},rr=r.r||{},eh=(r.d||[]).length*vDia(c),ep=(c.pc||[]).reduce((s,i)=>s+(+(r.p||{})[i.id]||0)*(num(i.p)||0),0);
+  return {h:eh,p:ep,tot:eh+ep,eh,ep}}
+function fPrev(u,m){const t=FU.find(x=>x.u===u).t;if(t==='lista'){const P=prevAct(u,m);return {p:P.v,h:0,tot:P.v,np:P.np}}const T=fTot(u,m);return {h:T.eh,p:T.ep,tot:T.eh+T.ep,np:0}}
+function fDef(u,m,c){const t=FU.find(x=>x.u===u).t,T=fTot(u,m),rv=(rec(u,m).r||{})[c],pv=(rec(u,m).pv||{})[c];if(pv!=null)return pv;if(rv!=null)return rv;if(t==='lista')return T.p||fPrev(u,m).p;return c==='h'?T.eh:T.ep}
+function fRec(u,m){const r=rec(u,m).r||{},v=Object.values(r).filter(x=>x!=null&&!isNaN(x));return v.length?v.reduce((s,x)=>s+ +x,0):null}
+function fFat(u,m){const r=rec(u,m),t=FU.find(x=>x.u===u).t,cs=t==='lista'?['p']:t==='horas'?['h']:['h','p'];let v=0,any=false;cs.forEach(c=>{if((r.f||{})[c]){any=true;v+=+((r.fv||{})[c]??fDef(u,m,c))||0}});return any?v:null}
+function tick(u,m,k,c,lab){const r=rec(u,m);return `<label><input type="checkbox" data-fu="${u}" data-fk="${k}" data-fc="${c}"${(r[k]||{})[c]?' checked':''}> ${lab}</label>`}
+function drawFat(){const opn=[...document.querySelectorAll('details[data-fdet][open]')].map(d=>d.dataset.fdet);if(!$('#fmes').value)$('#fmes').value=iso(new Date()).slice(0,7);const m=fmesV(),f=F();
+  $('#fatCards').innerHTML=FU.map(x=>{const r=rec(x.u,m),T=fTot(x.u,m),c=f.cfg[x.u]||{};let b='';
+    if(x.t==='lista')b=`<div class="fblk"><h4>À peça (listas de honorários)</h4><p style="margin:0">Lista de honorários de ${esc(mesLab(m))}: <b>${esc(eur(T.p))}</b></p><p class="mut" style="margin:4px 0 0;font-size:14px">Inclui acertos e descontos que vêm nessa lista, mesmo que sejam de outros meses.</p></div>`;
+    if(x.t!=='lista'){const nd=(r.d||[]).length;b+=`<div class="fblk"><h4>Horas · ${esc(eur(vDia(c)))} por dia</h4><p style="margin:0">${nd} dia${nd===1?'':'s'} = <b>${esc(eur(T.eh))}</b></p></div>`;
+      if(x.t==='misto'){const q=(c.pc||[]).filter(i=>+(r.p||{})[i.id]).map(i=>esc((r.p||{})[i.id]+' × '+i.n)).join(', ');b+=`<div class="fblk"><h4>À peça</h4><p style="margin:0">${q||'<span class="mut">Sem atos registados.</span>'}</p><p style="margin:4px 0 0">Pelos preços: <b>${esc(eur(T.ep))}</b></p></div>`}
+      b+=`<div class="row" style="margin-top:6px"><button type="button" data-dias="${x.u}">Registar dias${x.t==='misto'?' e atos':''} em Carregar</button></div>`}
+    const comps=x.t==='lista'?[['p','À peça']]:x.t==='horas'?[['h','Horas']]:[['h','Horas'],['p','À peça']];
+    b+=`<div class="fblk"><h4>Estado</h4><div class="ticks" style="grid-template-columns:auto ${comps.map(()=>'minmax(0,1fr)').join(' ')}"><span></span>${comps.map(c=>`<b>${c[1]}</b>`).join('')}
+      <span>Fatura emitida</span>${comps.map(c=>tick(x.u,m,'f',c[0],'')).join('')}
+      <span>Valor faturado (€)</span>${comps.map(c=>(r.f||{})[c[0]]?`<input class="fin n" inputmode="decimal" data-ffv="${x.u}|${c[0]}" value="${esc(String((r.fv||{})[c[0]]??fDef(x.u,m,c[0])).replace('.',','))}" aria-label="Valor faturado">`:`<span class="mut" style="font-size:13px">${(r.pv||{})[c[0]]!=null?'rascunho '+esc(eur(r.pv[c[0]])):'após emitir'}</span>`).join('')}
+      <span>Transferência recebida</span>${comps.map(c=>tick(x.u,m,'t',c[0],'')).join('')}
+</div></div>`;
+    if(x.t!=='lista')b+=`<details class="fblk" data-fdet="${x.u}"><summary style="min-height:36px">Configurar ${esc(x.n)}</summary>
+      <div class="row"><label>Valor por dia (€)</label><input class="fin n" inputmode="decimal" data-fcfg="${x.u}|vd" value="${esc(String(c.vd??'').replace('.',','))}"></div>
+      <div class="row"><label>ou horas por dia</label><input class="fin n" inputmode="decimal" data-fcfg="${x.u}|hd" value="${esc(String(c.hd??'').replace('.',','))}"><label>× € por hora</label><input class="fin n" inputmode="decimal" data-fcfg="${x.u}|eh" value="${esc(String(c.eh??'').replace('.',','))}"></div>
+      <h4 style="margin:12px 0 4px">Atos à peça</h4>${(c.pc||[]).map(i=>`<div class="row" style="margin-top:4px"><input class="fin" style="flex:1 1 150px" data-fpn="${x.u}|${esc(i.id)}" value="${esc(i.n)}" aria-label="Nome"><input class="fin n" inputmode="decimal" data-fpp="${x.u}|${esc(i.id)}" value="${esc(String(i.p).replace('.',','))}" placeholder="€" aria-label="Preço"><button type="button" data-fprm="${x.u}|${esc(i.id)}">Retirar</button></div>`).join('')||'<p class="mut" style="margin:0;font-size:14px">Sem atos à peça.</p>'}
+      <button type="button" data-fpadd="${x.u}" style="margin-top:8px">Juntar ato à peça</button></details>`;
+    if(x.u==='HESE'||x.u==='HBA')b+=`<div class="fblk"><h4>Fatura no ESSIplus</h4><p class="mut" style="margin:0 0 6px;font-size:14px">Copia o pedido de ${esc(mesLab(m))}. Cole-o numa conversa nova na app Claude para computador: o Claude vai explicando cada passo e grava a fatura, sem nunca finalizar.</p><div class="row"><button type="button" class="pri" data-fcopy="${x.u}">Preparar fatura com o Claude</button><button type="button" data-fshow="${x.u}">Ver texto</button></div><span class="mut" data-fcm="${x.u}" style="font-size:14px"></span><textarea data-fta="${x.u}" readonly hidden style="width:100%;min-height:220px;margin-top:6px;font-size:14px"></textarea></div>`;
+    const PV=fPrev(x.u,m),FV=fFat(x.u,m),PVv=(()=>{const o=r.pv||{},v=Object.values(o).filter(z=>z!=null);return v.length?v.reduce((s,z)=>s+ +z,0):null})(),TS=(()=>{const cs=(x.t==='lista'?['p']:x.t==='horas'?['h']:['h','p']).filter(c=>x.t!=='misto'||c==='h'||(r.f||{})[c]||(r.t||{})[c]||fTot(x.u,m)[c]),k=cs.filter(c=>(r.t||{})[c]).length;return k&&k===cs.length?'all':k?'some':'none'})();
+    return `<div class="card fcard"><h3>${esc(x.n)} <span class="mut" style="font-size:14px;font-weight:600">${esc(mesLab(m))}</span></h3><div class="pf"><div><span>Previsto</span><b>${esc(eur(PV.tot))}</b>${PV.np?`<em>${PV.np} atos sem preço</em>`:''}</div><div><span>Faturado</span><b>${FV==null?(PVv!=null?`<span class="mut">${esc(eur(PVv))}</span>`:'<span class="mut">por faturar</span>'):esc(eur(FV))}</b>${FV==null&&PVv!=null?'<em>rascunho no ESSIplus: confirme em "Fatura emitida"</em>':''}${FV!=null&&Math.abs(FV-PV.tot)>0.5?`<em>${FV<PV.tot?'−':'+'}${esc(eur(Math.abs(FV-PV.tot)))} face ao previsto</em>`:''}</div><div><span>Transferência</span><b>${TS==='all'?'<span class="ok">✓ Recebida</span>':TS==='some'?'Em parte':'<span class="mut">Por receber</span>'}</b></div></div>${x.t==='lista'?`<p class="mut" style="margin:6px 0 0;font-size:14px">Previsto: atos realizados em ${esc(mesLab(m))} que carregou, aos preços habituais.</p>`:''}${b}</div>`}).join('');
+  opn.forEach(u=>{const d=document.querySelector(`details[data-fdet="${u}"]`);if(d)d.open=true});
+  const y=m.slice(0,4),ms=[...Array(12)].map((_,i)=>y+'-'+String(i+1).padStart(2,'0'));
+  const cell=(u,mm)=>{const t=FU.find(x=>x.u===u).t,T=fTot(u,mm),r=rec(u,mm),cs0=t==='lista'?['p']:t==='horas'?['h']:['h','p'],cv=cs0.filter(c=>T[c]>0||T[c]<0),cs=cv.length?cv:cs0.filter(c=>(r.f||{})[c]||(r.t||{})[c]).length?cs0.filter(c=>(r.f||{})[c]||(r.t||{})[c]):cs0;if(!T.tot&&!fPrev(u,mm).tot&&!cs.some(c=>(r.f||{})[c]||(r.t||{})[c]))return '<span class="x">—</span>';
+    const st=k=>cs.every(c=>(r[k]||{})[c])?'<span class="y">✓</span>':cs.some(c=>(r[k]||{})[c])?'½':'<span class="x">✗</span>';const PV=fPrev(u,mm),FV=fFat(u,mm);return `<span class="x">prev.</span> ${esc(eur(PV.tot))}<br><span class="x">fat.</span> ${FV==null?'—':esc(eur(FV))}<br>F ${st('f')} · T ${st('t')}`};
+  $('#fatSum').innerHTML=`<table class="fsum"><thead><tr><th>Mês</th>${FU.map(x=>`<th class="n">${x.u==='SET'?'HLS':esc(x.u)}</th>`).join('')}</tr></thead><tbody>${ms.map(mm=>`<tr><td>${esc(mesLab(mm))}</td>${FU.map(x=>`<td class="n">${cell(x.u,mm)}</td>`).join('')}</tr>`).join('')}</tbody></table><p class="mut" style="font-size:13px">prev. = previsto, fat. = faturado. F = fatura emitida, T = transferência recebida. ½ = só uma das partes (horas ou à peça) feita, quando as duas têm valor.</p>`}
+$('#fmes').onchange=drawFat;
+
+(async()=>{let d=null;try{d=await window.claude?.use?.("desktop")}catch(e){}
+  if(d?.window){try{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle='#ffd23f';x.beginPath();x.roundRect(8,8,240,240,48);x.fill();x.fillStyle='#101418';x.font='800 150px system-ui,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('€',128,138);d.app.dock.setIcon(c.toDataURL('image/png')).catch(()=>{});d.window.setOptions({width:1180,height:860,minWidth:420,minHeight:500}).catch(()=>{})}catch(e){}return}
+  const inst=d?.install;if(!inst)return;const box=$('#instBox'),btn=$('#instBtn'),msg=$('#instMsg');
+  const offer=st=>{if(st==='available'){btn.textContent='Instalar no computador';box.hidden=false;btn.onclick=()=>inst.request().then(r=>{msg.textContent=r==='installed'?'A instalar: fica nas suas apps do Windows.':r==='cancelled'?'':'Não foi possível instalar.';if(r==='installed')inst.state().then(offer)}).catch(()=>{msg.textContent='Não foi possível instalar.'})}
+    else if(st==='installed'&&inst.open){btn.textContent='Abrir a app';box.hidden=false;btn.onclick=()=>inst.open().catch(()=>{})}else box.hidden=true};
+  try{offer(await inst.state())}catch(e){}})();
+
+const CAT=c=>/^CONS/.test(c)||c==='AMPOFT01'?'Consultas':/^HON/.test(c)?'Cirurgias':/^EXOFTL|^OFTLTO/.test(c)?'Exames':/^PFOFT|^OFT460|^C4601/.test(c)?'Procedimentos':'Outros';
+const KLAB={ok:'Pago',val:'Pago abaixo do habitual',cod:'Pago como outro ato',falta:'Em falta',aguarda:'A aguardar lista',desc:'Desconto',semreg:'Pago sem registo'};
+function drawPQ(){const q=$('#pq').value.replace(/\D/g,''),el=$('#pqRes');if(q.length<3){el.innerHTML='<p class="mut" style="margin:0;font-size:14px">Escreva pelo menos 3 dígitos.</p>';return}
+  const L=S.rows.filter(r=>(r.a&&!r.a.nhc.startsWith('AJ')&&r.a.nhc.includes(q))||(r.p&&r.p.nhc.includes(q))).sort((x,y)=>((y.a||y.p).date-(x.a||x.p).date));
+  if(!L.length){el.innerHTML='<p class="mut" style="margin:0">Nada encontrado com esse número.</p>';return}
+  const nh=[...new Set(L.map(r=>(r.a||r.p).nhc))];
+  el.innerHTML=`<p class="mut" style="margin:0 0 6px;font-size:14px">${L.length} registo${L.length===1?'':'s'}${nh.length>1?` em ${nh.length} doentes`:''}${L.length>300?' (mostram-se os 300 mais recentes)':''}.</p><table class="stack"><thead><tr><th>Data</th>${nh.length>1?'<th>NHC</th>':''}<th>Unidade</th><th>Ato</th><th>Situação</th><th class="n">Pago</th><th>Lista</th></tr></thead><tbody>${L.slice(0,300).map(r=>{const c=rowCells(r),p=r.p,st=r.k==='nao'?(r.a.st==='F'?'Faltou':'Marcado, não realizado'):(KLAB[r.k]||r.k);
+    return `<tr><td>${esc(c.Data)}</td>${nh.length>1?`<td>${esc((r.a||r.p).nhc)}</td>`:''}<td>${esc(c.Unidade)}</td><td>${esc(c.Ato)}</td><td class="${['falta','val','cod','desc'].includes(r.k)&&!isRes(r)?'bad':r.k==='ok'?'ok':''}">${esc(st)}${isRes(r)?' (resolvido)':''}</td><td class="n">${p?esc(eur(p.h)):'—'}</td><td>${p?esc(mesLab(p.lm)+(p.fin?' · '+p.fin:'')):''}</td></tr>`}).join('')}</tbody></table>`}
+function prevAct(u,m){const L=S.rows.filter(r=>(r.a&&r.a.u===u&&r.k!=='nao'&&r.a.st==='C'&&r.a.date&&iso(r.a.date).slice(0,7)===m)||(!r.a&&r.k==='semreg'&&isRes(r)&&r.p.u===u&&r.p.date&&iso(r.p.date).slice(0,7)===m)||(!r.a&&r.k==='desc'&&isRes(r)&&r.p.u===u&&r.p.lm===m));let v=0,np=0;L.forEach(r=>{const x=r.exp??(r.p?r.p.h:null);if(x==null)np++;else v+=x});return {L,v,np}}
+let LK='P',LC='';
+function drawListas(){const sel=$('#lsel'),cur=sel.value;drawPQ();
+  const keys=LK==='P'?[...new Set(S.paid.map(p=>p.u+'|'+p.lm))]:[...new Set(S.rows.filter(r=>(r.a&&r.k!=='nao'&&r.a.st==='C'&&r.a.date)||(!r.a&&r.k==='semreg'&&isRes(r)&&r.p.date)||(!r.a&&r.k==='desc'&&isRes(r)&&r.p.lm)).map(r=>(r.a||r.p).u+'|'+(r.k==='desc'?r.p.lm:iso((r.a||r.p).date).slice(0,7))))];
+  keys.sort((a,b)=>b.split('|')[1].localeCompare(a.split('|')[1])||a.localeCompare(b));
+  sel.innerHTML=keys.length?keys.map(k=>{const [u,m]=k.split('|');return `<option value="${esc(k)}">${u==='SET'?'Setúbal':'Évora'} · ${esc(mesLab(m))}</option>`}).join(''):`<option value="">${LK==='P'?'Sem listas carregadas':'Sem atividade carregada'}</option>`;
+  if(keys.includes(cur))sel.value=cur;
+  $('#lhelp').textContent=LK==='P'?'Cada lista de honorários recebida, por unidade e mês, com todas as linhas.':'Os atos realizados que carregou, por unidade e mês da atividade, com o valor que deve receber por cada um. O total é provisório até chegar a lista de honorários.';
+  const k=sel.value;if(!k){$('#lsum').innerHTML='';$('#ltbl').innerHTML='<p class="mut">Ainda não há dados. Carregue-os em Carregar.</p>';return}
+  const [u,m]=k.split('|'),q=$('#lq').value.trim().toLowerCase(),srt=$('#lsort').value;
+  // normalised rows: {d,nhc,code,act,fin,v,sit,cls}
+  let L,tot,np=0;
+  if(LK==='P'){L=S.paid.filter(p=>p.u===u&&p.lm===m).map(p=>({d:p.date,nhc:p.nhc,code:p.code,act:LABEL[p.code]?lab(p.code):(p.desc||p.code),fin:p.fin||'',v:p.h,sit:''}));tot=L.reduce((s,x)=>s+(x.v||0),0)}
+  else{const P=prevAct(u,m);np=P.np;tot=P.v;L=P.L.map(r=>{const c=rowCells(r),x=r.a||r.p;return {d:x.date,nhc:x.nhc.startsWith('AJ')?'—':x.nhc,code:x.code,act:c.Ato,fin:c.Financiador==='—'?'':c.Financiador,v:r.exp??(r.p?r.p.h:null),sit:r.k==='aguarda'?'A aguardar lista':r.k==='falta'?'Em falta':r.k==='ok'?'Pago':r.k==='semreg'?'Pago sem registo (confirmado)':r.k==='desc'?'Desconto (aceite)':(KLAB[r.k]||''),cls:r.k==='falta'&&!isRes(r)?'bad':r.k==='ok'?'ok':''}})}
+  const g={};L.forEach(x=>{const c=CAT(x.code);g[c]=g[c]||{n:0,v:0};g[c].n++;g[c].v+=x.v||0});
+  if(LC&&!g[LC])LC='';
+  $('#lsum').innerHTML=`<button type="button" class="stat" data-lc="" aria-pressed="${!LC}"><b>${esc(eur(tot))}</b><span>${LK==='P'?'pago':'previsto (provisório)'} · ${L.length} ${LK==='P'?'linhas':'atos'}${np?` · ${np} sem preço conhecido`:''}</span><em>${LC?'Ver todos':'Todos'}</em></button>`+['Consultas','Exames','Cirurgias','Procedimentos','Outros'].filter(c=>g[c]).map(c=>`<button type="button" class="stat" data-lc="${c}" aria-pressed="${LC===c}"><b>${esc(eur(g[c].v))}</b><span>${esc(c)} · ${g[c].n}</span><em>${LC===c?'A mostrar':'Ver só estes'}</em></button>`).join('');
+  if(LC)L=L.filter(x=>CAT(x.code)===LC);
+  if(q)L=L.filter(x=>(x.nhc+' '+x.act+' '+x.fin+' '+x.sit).toLowerCase().includes(q));
+  L=L.slice().sort(srt==='v'?(a,b)=>(b.v||0)-(a.v||0):srt==='a'?(a,b)=>a.act.localeCompare(b.act):srt==='f'?(a,b)=>a.fin.localeCompare(b.fin):(a,b)=>(a.d||0)-(b.d||0));
+  $('#ltbl').innerHTML=`<table class="stack"><thead><tr><th>Data</th><th>NHC</th><th>Ato</th><th>Financiador</th>${LK==='A'?'<th>Situação</th>':''}<th class="n">${LK==='P'?'Valor':'Previsto'}</th></tr></thead><tbody>${L.map(x=>`<tr><td>${esc(x.d?fmtD(x.d):'')}</td><td>${x.nhc==='—'?'—':`<button type="button" data-pq="${esc(x.nhc)}" style="min-height:32px;padding:0 6px;border:0;background:none;text-decoration:underline;font:inherit;color:inherit">${esc(x.nhc)}</button>`}</td><td>${esc(x.act)}</td><td>${esc(x.fin)}</td>${LK==='A'?`<td class="${x.cls||''}">${esc(x.sit)}</td>`:''}<td class="n ${x.v<0?'bad':''}">${x.v==null?'<span class="mut">sem preço</span>':esc(eur(x.v))}</td></tr>`).join('')}</tbody></table>${L.length?'':'<p class="mut">Nenhuma linha com esse filtro.</p>'}`}
+$('#lsum').addEventListener('click',e=>{const b=e.target.closest('[data-lc]');if(!b)return;LC=b.dataset.lc;drawListas();$('#ltbl').scrollIntoView({block:'start',behavior:'smooth'})});
+$('#lkind').onclick=e=>{const b=e.target.closest('[data-lk]');if(!b)return;LK=b.dataset.lk;document.querySelectorAll('#lkind button').forEach(x=>x.setAttribute('aria-pressed',x===b));drawListas()};
+$('#pq').addEventListener('input',drawPQ);$('#lsort').onchange=drawListas;$('#lsel').onchange=()=>{LC='';drawListas()};$('#lq').addEventListener('input',drawListas);
+$('#ltbl').addEventListener('click',e=>{const b=e.target.closest('[data-pq]');if(!b)return;$('#pq').value=b.dataset.pq;drawPQ();$('#pq').scrollIntoView({block:'center'})});
+
+function bkData(){const src={};[...S.pfiles,...S.afiles].forEach(s=>src[s.id]=srcDoc(s));return {app:'controlo-honorarios',v:1,em:new Date().toISOString(),src,notas:S.notes,config:{over:S.over,tolE:S.tolE,tolC:S.tolC},faturacao:S.fat}}
+$('#bkOut').onclick=async()=>{const txt=JSON.stringify(bkData()),fn='Registo honorarios '+iso(new Date())+'.json',blob=new Blob([txt],{type:'application/json'});
+  if(DL){try{await DL.save({filename:fn,data:blob});$('#bkMsg').textContent='Registo descarregado.';return}catch(e){}}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;document.body.append(a);a.click();a.remove();$('#bkMsg').textContent='Se a descarga não começar, use "Copiar registo" e cole num ficheiro .json.'}catch(e){$('#bkMsg').textContent='Aqui não é possível descarregar: use "Copiar registo".'}};
+function copyTxt(txt){return new Promise(res=>{const fb=()=>{const ta=document.createElement('textarea');ta.value=txt;ta.style.position='absolute';ta.style.left='-9999px';document.body.append(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}ta.remove();res(ok)};
+  try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(()=>res(true),fb);else fb()}catch(e){fb()}})}
+$('#bkCopy').onclick=async()=>{$('#bkMsg').textContent=(await copyTxt(JSON.stringify(bkData())))?'Registo copiado. Na outra versão, cole-o em "Colar registo".':'O navegador não deixou copiar: use "Descarregar registo".'};
+const ONLINE_URL='https://claude.ai/artifact/TNCmF1zGGZ7sVcj28ZSUg7#sincronizar';
+function syncCheck(){const b=$('#syncBox');if(!b)return;b.hidden=!(P.mode!=='db'&&P.ready&&navigator.onLine)}
+window.addEventListener('online',syncCheck);window.addEventListener('offline',syncCheck);
+$('#syncGo').onclick=async()=>{const ok=await copyTxt(JSON.stringify(bkData()));
+  $('#bkMsg').textContent=ok?'Registo copiado. Na aplicação online, cole em "Colar registo"; depois copie lá o registo atualizado e cole-o aqui.':'Não consegui copiar: use "Descarregar registo".';
+  showView('precos',true);if(ok)window.open(ONLINE_URL,'_blank')};
+$('#bkIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let o;try{o=JSON.parse(await f.text())}catch(x){$('#bkMsg').textContent='O ficheiro não é um registo válido.';return}await bkMerge(o)};
+$('#bkPasteGo').onclick=async()=>{let o;try{o=JSON.parse($('#bkPaste').value.trim())}catch(x){$('#bkMsg').textContent='O texto colado não é um registo válido. Copie-o outra vez na outra versão.';return}await bkMerge(o);$('#bkPaste').value=''};
+async function bkMerge(o){
+  if(!o||o.app!=='controlo-honorarios'){$('#bkMsg').textContent='Não é um registo desta aplicação.';return}
+  const have=new Set([...S.pfiles,...S.afiles].map(s=>s.id)),sig=s=>s.kind+'|'+s.name+'|'+(s.rows||[]).length;const sigs=new Set([...S.pfiles,...S.afiles].map(s=>sig({kind:s.kind,name:s.name,rows:s.rows.map?s.rows:[]})));let nS=0,nN=0,nF=0;
+  for(const id in o.src||{}){if(have.has(id))continue;const d=o.src[id];applyDoc('src-'+id,d);const s=[...S.pfiles,...S.afiles].find(x=>x.id===id);if(s){await saveSrc(s);nS++}}
+  P.dirty=P.dirty||{};for(const k in o.notas||{}){const a=S.notes[k],b=o.notas[k];if(!a||(b.w||'')>(a.w||'')){S.notes[k]=b;P.dirty[k]=b;nN++}}if(nN)saveNotes();
+  const F0=F();for(const k in (o.faturacao||{}).m||{}){const a=F0.m[k],b=o.faturacao.m[k];if(!a){F0.m[k]=b;nF++;continue}
+    const d=new Set([...(a.d||[]),...(b.d||[])]);if(d.size!==(a.d||[]).length){a.d=[...d];nF++}
+    ['f','t'].forEach(x=>{for(const c in b[x]||{})if(b[x][c]&&!(a[x]||{})[c]){a[x]=a[x]||{};a[x][c]=true;nF++}});
+    ['fv','pv','r','p'].forEach(x=>{for(const c in b[x]||{})if((a[x]||{})[c]==null&&b[x][c]!=null){a[x]=a[x]||{};a[x][c]=b[x][c];nF++}})}
+  if(nF)saveFat();rebuild();$('#bkMsg').textContent=`Registo junto: ${nS} lista${nS===1?'':'s'} nova${nS===1?'':'s'}, ${nN} ${nN===1?'marcação':'marcações'}, ${nF} alteraç${nF===1?'ão':'ões'} na faturação.`+(P.mode==='db'?' Para levar tudo de volta à versão offline, carregue em "Copiar registo" e cole lá.':'')}
+const VIEWS=['conferencia','listas','carregar','faturacao','precos'];
+function showView(v,push){if(!VIEWS.includes(v))v='conferencia';document.querySelectorAll('[data-view]').forEach(s=>s.hidden=s.dataset.view!==v);document.querySelectorAll('.vnav [data-v]').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));if(push&&location.hash!=='#'+v)try{history.replaceState(null,'','#'+v)}catch(e){location.hash=v}try{localStorage.setItem('hon_view',v)}catch(e){}if(v==='faturacao')drawFat();if(v==='listas')drawListas();window.scrollTo(0,0)}
+document.querySelector('.vnav').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(b)showView(b.dataset.v,true)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go-v]');if(b)showView(b.dataset.goV,true)});
+window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(v==='sincronizar'){showView('precos');setTimeout(()=>$('#bkPaste').focus(),50)}else showView(v)});
+{let v=location.hash.slice(1);if(v==='sincronizar'){v='precos';setTimeout(()=>{$('#bkPaste').scrollIntoView({block:'center'});$('#bkPaste').focus()},300)}if(!VIEWS.includes(v)){try{v=localStorage.getItem('hon_view')||''}catch(e){}}showView(v)}
+
+
+function drawDias(){const m=$('#dmes').value||fmesV();if(!$('#dmes').value)$('#dmes').value=m;const f=F(),last=String(new Date(+m.slice(0,4),+m.slice(5,7),0).getDate()).padStart(2,'0');
+  $('#diasCards').innerHTML=FU.filter(x=>x.t!=='lista').map(x=>{const r=rec(x.u,m),c=f.cfg[x.u]||{},T=fTot(x.u,m),nd=(r.d||[]).length;
+    let b=`<div class="fblk"><h4>${esc(x.n)} · dias</h4><div class="chips">${(r.d||[]).slice().sort().map(d=>`<span class="chip">${esc(d.slice(8)+'/'+d.slice(5,7))}<button type="button" data-fdel="${x.u}|${d}" aria-label="Retirar dia">×</button></span>`).join('')||'<span class="mut" style="font-size:14px">Ainda sem dias.</span>'}</div>
+      <div class="row" style="margin-top:4px"><input type="date" class="fin" data-fday="${x.u}" min="${m}-01" max="${m}-${last}" aria-label="Dia"><button type="button" data-fadd="${x.u}">Juntar dia</button></div>
+      <p style="margin:6px 0 0">${nd} dia${nd===1?'':'s'} × ${esc(eur(vDia(c)))} = <b>${esc(eur(T.eh))}</b></p></div>`;
+    if(x.t==='misto')b+=`<div class="fblk"><h4>${esc(x.n)} · atos à peça</h4>${(c.pc||[]).map(i=>`<div class="row" style="margin-top:6px"><span style="flex:1 1 140px">${esc(i.n)}</span><input class="fin n" type="number" min="0" inputmode="numeric" data-fpc="${x.u}|${esc(i.id)}" value="${esc((r.p||{})[i.id]||'')}" placeholder="0" aria-label="Quantidade"></div>`).join('')}</div>`;
+    return `<div>${b}</div>`}).join('')}
+$('#dmes').onchange=drawDias;
+$('#diasSec').addEventListener('click',e=>{const t=e.target,m=$('#dmes').value;
+  if(t.dataset.fadd){const u=t.dataset.fadd,v=document.querySelector(`#diasSec [data-fday="${u}"]`).value;if(!v)return;const r=rec(u,v.slice(0,7),true);if(!r.d.includes(v))r.d.push(v);if(v.slice(0,7)!==m)$('#dmes').value=v.slice(0,7);saveFat();drawDias();drawFat()}
+  if(t.dataset.fdel){const [u,d]=t.dataset.fdel.split('|'),r=rec(u,d.slice(0,7),true);r.d=r.d.filter(x=>x!==d);saveFat();drawDias();drawFat()}});
+$('#diasSec').addEventListener('change',e=>{const t=e.target,m=$('#dmes').value;
+  if(t.dataset.fpc){const [u,id]=t.dataset.fpc.split('|'),r=rec(u,m,true);r.p=r.p||{};const v=+t.value||0;if(v)r.p[id]=v;else delete r.p[id];saveFat();drawFat()}});
+$('#fatSec').addEventListener('click',e=>{const t=e.target,f=F(),m=fmesV();
+  if(t.dataset.dias){$('#dmes').value=m;drawDias();showView('carregar',true);setTimeout(()=>$('#diasSec').scrollIntoView(),0);return}
+  if(t.dataset.fshow){const ta=document.querySelector(`[data-fta="${t.dataset.fshow}"]`);ta.value=essPrompt(t.dataset.fshow,m);ta.hidden=!ta.hidden;return}
+  if(t.dataset.fcopy){const u=t.dataset.fcopy,s=document.querySelector(`[data-fcm="${u}"]`),ta=document.querySelector(`[data-fta="${u}"]`),txt=essPrompt(u,m);ta.value=txt;
+    const ok=()=>{s.textContent='Copiado. Abra uma conversa nova na app Claude para computador e cole.'},bad=()=>{ta.hidden=false;ta.focus();ta.select();let c=false;try{c=document.execCommand('copy')}catch(e){}s.textContent=c?'Copiado. Abra uma conversa nova na app Claude para computador e cole.':'Não consegui copiar sozinho: o texto está selecionado em baixo, copie-o.'};
+    try{navigator.clipboard.writeText(txt).then(ok,bad)}catch(e){bad()}return}
+  if(t.dataset.fpadd){const c=f.cfg[t.dataset.fpadd];c.pc=c.pc||[];c.pc.push({id:newId(),n:'Novo ato',p:''});saveFat();drawFat()}
+  if(t.dataset.fprm){const [u,id]=t.dataset.fprm.split('|'),c=f.cfg[u];c.pc=c.pc.filter(i=>i.id!==id);saveFat();drawFat()}});
+$('#fatSec').addEventListener('change',e=>{const t=e.target,f=F(),m=fmesV();if(t.id==='fmes')return;
+  if(t.dataset.fk){const r=rec(t.dataset.fu,m,true);r[t.dataset.fk]=r[t.dataset.fk]||{};r[t.dataset.fk][t.dataset.fc]=t.checked;if(t.dataset.fk==='f'){r.fv=r.fv||{};if(t.checked&&r.fv[t.dataset.fc]==null)r.fv[t.dataset.fc]=Math.round(fDef(t.dataset.fu,m,t.dataset.fc)*100)/100;if(!t.checked)delete r.fv[t.dataset.fc]}}
+  else if(t.dataset.ffv){const [u,c]=t.dataset.ffv.split('|'),r=rec(u,m,true);r.fv=r.fv||{};const v=num(t.value);if(isNaN(v))delete r.fv[c];else r.fv[c]=v}
+  else if(t.dataset.frec){const [u,c]=t.dataset.frec.split('|'),r=rec(u,m,true);r.r=r.r||{};const v=num(t.value);if(isNaN(v))delete r.r[c];else r.r[c]=v}
+  else if(t.dataset.fcfg){const [u,k]=t.dataset.fcfg.split('|'),v=num(t.value);f.cfg[u][k]=isNaN(v)?'':v}
+  else if(t.dataset.fpn){const [u,id]=t.dataset.fpn.split('|'),i=f.cfg[u].pc.find(x=>x.id===id);if(i)i.n=t.value.trim()||i.n}
+  else if(t.dataset.fpp){const [u,id]=t.dataset.fpp.split('|'),i=f.cfg[u].pc.find(x=>x.id===id),v=num(t.value);if(i)i.p=isNaN(v)?'':v}
+  else return;saveFat();drawFat();drawDias()});
+
+// ---------- eventos ----------
+const sig=rows=>rows.length+'|'+rows.reduce((s,x)=>s+(x.h||0),0).toFixed(2)+'|'+rows.slice(0,3).map(x=>x.nhc).join(',');
+async function addPaid(files){for(const f of files){try{const {rows}=await readFile(f);const r=parsePaid(rows);if(!r.length){$('#addMsg').textContent=f.name+': não encontrei a coluna NHC.';continue}
+  if(S.pfiles.some(s=>sig(s.rows)===sig(r))){persistMsg(f.name+' já estava no registo; não o juntei outra vez.');continue}
+  const s={id:newId(),kind:'P',name:f.name,added:Date.now(),rows:r,n:r.length,t:r.reduce((a,x)=>a+(x.h||0),0)};S.pfiles.push(s);await saveSrc(s)}catch(e){$('#addMsg').textContent='Não consegui ler '+f.name}}rebuild()}
+async function addActs(text,name){const r=parseActs(text,S.src,$('#unit').value);
+  $('#addMsg').textContent=r.length?`${r.length} registos lidos (${r.filter(x=>x.st==='C').length} concluídos) e guardados.`:'Não encontrei linhas com data e número de processo.';
+  if(r.length){const s={id:newId(),kind:'A',name,added:Date.now(),rows:r,n:r.length};S.afiles.push(s);await saveSrc(s);rebuild()}return r.length}
+$('#fileP').onchange=e=>{addPaid([...e.target.files]);e.target.value=''};
+$('#fileA').onchange=async e=>{for(const f of e.target.files){try{const {text}=await readFile(f);await addActs(text,f.name)}catch(x){$('#addMsg').textContent='Não consegui ler '+f.name}}e.target.value=''};
+const SRCN={agenda:'Agenda',exames:'Exames',cirurgias:'Cirurgias',ajudas:'Ajudas'};
+$('#ajAdd').onclick=async()=>{const v=$('#ajD').value,n=Math.max(1,Math.min(30,+$('#ajN').value||1));if(!v){$('#addMsg').textContent='Escolha o dia das ajudas.';return}
+  const d=fromIso(v),u=$('#unit').value,rows=[];for(let i=0;i<n;i++)rows.push({u,date:d,nhc:'AJ'+v.replace(/-/g,'')+u+i,code:'HON1AJ',st:'C',fin:'',src:'ajudas',h:''});
+  const s={id:newId(),kind:'A',name:`${n} ajuda${n>1?'s':''} a ${fmtD(d)} (${u==='SET'?'Setúbal':'Évora'})`,added:Date.now(),rows,n};S.afiles.push(s);await saveSrc(s);$('#addMsg').textContent=s.name+' registada'+(n>1?'s':'')+'.';rebuild()};
+$('#add').onclick=()=>{const t=$('#paste').value;if(!t.trim())return;const ds=(t.match(new RegExp(RE_D.source,'g'))||[]).map(x=>x.slice(0,5));
+  addActs(t,SRCN[S.src]+' '+(ds.length?[...new Set([ds[0],ds[ds.length-1]])].join(' a '):'')+' (colada '+new Date().toLocaleDateString('pt-PT')+')');$('#paste').value='';saveDraft()};
+document.querySelector('.seg[aria-label=Origem]').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.src=b.dataset.src;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
+const dp=$('#dropP');['dragover','dragenter'].forEach(t=>dp.addEventListener(t,e=>{e.preventDefault();dp.classList.add('on')}));
+['dragleave','drop'].forEach(t=>dp.addEventListener(t,()=>dp.classList.remove('on')));
+dp.addEventListener('drop',e=>{e.preventDefault();addPaid([...e.dataTransfer.files])});
+const pend={};
+$('#srcP').addEventListener('change',async e=>{const t=e.target;if(t.dataset.pm==null)return;const f=S.pfiles[+t.dataset.pm];if(!f)return;f.mes=t.value||'';await saveSrc(f);rebuild()});
+document.addEventListener('click',async e=>{const t=e.target;
+  if(t.dataset.rp||t.dataset.ra){const arr=t.dataset.rp?S.pfiles:S.afiles,i=+(t.dataset.rp||t.dataset.ra);
+    if(pend.i!==t){pend.i=t;t.textContent='Confirmar';setTimeout(()=>{if(pend.i===t){pend.i=null;t.textContent='Retirar'}},4000);return}
+    const [s]=arr.splice(i,1);pend.i=null;await delSrc(s);rebuild()}
+  if(t.dataset.t){S.tab=t.dataset.t;drawTab()}
+  const g=t.closest('[data-go]');if(g){S.tab=g.dataset.go;drawTab();$('#detail').scrollIntoView({behavior:'smooth',block:'start'})}
+  if(t.dataset.st){const k=t.dataset.k,n=Object.assign({},S.notes[k],{st:t.dataset.st,w:iso(new Date())});S.notes[k]=n;P.dirty=P.dirty||{};P.dirty[k]=n;saveNotes();render()}});
+$('#q').oninput=drawTab;$('#showRes').onchange=drawTab;
+$('#mes').onchange=()=>{S.mes=$('#mes').value;render()};
+document.addEventListener('change',e=>{const t=e.target;
+  if(t.matches('input.pr')){const v=num(t.value);if(isNaN(v))return;S.over[t.dataset.k]=v;saveCfg();render();drawPrices();return}
+  if(!t.closest('#tbl'))return;
+  if(t.matches('input.rs')||t.matches('input.nt')){const k=t.dataset.k,n=Object.assign({},S.notes[k]);
+    if(t.matches('input.rs'))n.r=t.checked;else n.t=t.value.trim();if(!n.r&&!n.t)delete S.notes[k];else{n.w=iso(new Date());S.notes[k]=n}P.dirty=P.dirty||{};P.dirty[k]=S.notes[k]||null;
+    saveNotes();if(t.matches('input.rs')){const tr=t.closest('tr');if(tr)tr.classList.toggle('res',t.checked);S.keepTab=true;render()}}});
+$('#tolE').onchange=()=>{S.tolE=+$('#tolE').value||0;saveCfg();render()};
+$('#tolC').onchange=()=>{S.tolC=+$('#tolC').value||0;saveCfg();render()};
+$('#resetPr').onclick=()=>{S.over={};saveCfg();render();drawPrices()};
+$('#qp').oninput=drawPrices;$('#up').onchange=drawPrices;
+document.querySelector('details.set').addEventListener('toggle',e=>{if(e.target.open)drawPrices()});
+$('#ped').onclick=()=>{drawPedido();$('#pedBox').hidden=false;$('#pedBox').scrollIntoView({behavior:'smooth',block:'start'})};
+$('#pedClose').onclick=()=>{$('#pedBox').hidden=true};
+$('#pedList').addEventListener('click',async e=>{const b=e.target.closest('.pedC');if(!b)return;const u=b.dataset.u,ta=document.querySelector(`.pedT[data-u="${u}"]`),m=document.querySelector(`.pedM[data-u="${u}"]`);
+  try{await navigator.clipboard.writeText(ta.value);m.textContent='Copiado. Cole no email ou mensagem.'}catch(x){ta.select();m.textContent='Selecionei o texto: use Copiar do telemóvel.'}});
+function tableData(){return S.rows.filter(r=>r.k!=='nao'&&inMes(r)).map(r=>({Situação:SIT[r.k],Mês:mesOf(r),...rowCells(r)}))}
+$('#copy').onclick=async()=>{const d=tableData();const cols=Object.keys(d[0]||{});const t=[cols.join('\t'),...d.map(r=>cols.map(c=>r[c]??'').join('\t'))].join('\n');
+  try{await navigator.clipboard.writeText(t);$('#expMsg').textContent='Copiado. Pode colar no Excel.'}catch(e){$('#expMsg').textContent='O navegador não deixou copiar.'}};
+let DL=null;try{window.claude?.use?.('downloads').then(d=>{DL=d}).catch(()=>{})}catch(e){}
+$('#exp').onclick=async()=>{if(typeof XLSX==='undefined')return;const wb=XLSX.utils.book_new(),d=tableData();
+  for(const [k,t] of [['Em falta','Em falta'],['A aguardar lista','A aguardar lista'],['Diferenças',null],['Descontos','Desconto'],['Pagos sem registo','Pago sem registo'],['Todos',undefined]]){
+    const rows=t===undefined?d:t===null?d.filter(r=>/diferente/.test(r.Situação)):d.filter(r=>r.Situação===t);XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows.length?rows:[{Nota:'Sem registos'}]),k)}
+  const buf=XLSX.write(wb,{type:'array',bookType:'xlsx'});
+  if(!DL){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));a.download='Controlo honorarios.xlsx';document.body.append(a);a.click();a.remove();$('#expMsg').textContent='Se a descarga não começar, use "Copiar tabela".'}catch(e){$('#expMsg').textContent='Aqui não é possível descarregar; use "Copiar tabela".'}return}
+  try{await DL.save({filename:'Controlo honorarios.xlsx',data:new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})});$('#expMsg').textContent=''}catch(e){$('#expMsg').textContent='Descarga cancelada ou recusada.'}};
+// ---------- leitura de fotos (Claude) ----------
+const SRCTXT={agenda:'uma agenda de consultas (A Minha Agenda)',exames:'uma lista de exames realizados (ResultLink, Lista de Prescrições)',cirurgias:'uma lista de registos cirúrgicos (SAAC)',ajudas:'uma lista de registos cirúrgicos (SAAC) em que o utilizador foi ajudante (o cirurgião indicado pode ser outro médico)'};
+const promptF=src=>`Esta foto mostra o ecrã de um sistema hospitalar com ${SRCTXT[src]}. Transcreve TODAS as linhas da tabela visível, de cima a baixo, sem saltar nenhuma.
+Para cada linha devolve um objeto com:
+- "data": data da linha no formato dd-mm-aaaa;
+- "nhc": número de processo do doente, 9 dígitos a começar por 1 (na agenda está entre parênteses a seguir ao nome; nos exames é a coluna NP; nas cirurgias está por baixo do nome). NÃO é o ID da prescrição nem o Nº Processo cirúrgico de 7 dígitos;
+- "ato": o texto da coluna Ato/Actividade tal como aparece (nas cirurgias ou ajudas escreve "Cirurgia");
+- "cirurgiao": nas listas de cirurgias, o nome na coluna Médico Cirurgião dessa linha, tal como aparece; noutros ecrãs "";
+- "estado": Concluído, Finalizado, Faltou, Marcado, ou "" se não houver;
+- "financiador": como aparece, ou "" se não estiver visível;
+- "unidade": "Setúbal" se a linha ou o ecrã indicar Setúbal/SET, "Évora" se indicar Misericórdia/HME/Évora, senão "".
+Lê cada dígito com muito cuidado. Se um dígito for ilegível, escreve "?" no lugar dele. Responde só com um array JSON, por exemplo [{"data":"02-09-2026","nhc":"128283556","ato":"Consulta de Oftalmologia - 1ª","estado":"Concluído","financiador":"LIGA DOS COMBATENTES","unidade":"Évora"}].`;
+let SMP=null,ctlF=null;
+try{window.claude?.use?.('sample').then(async s=>{if(!s)return;const l=await s.limits().catch(()=>null);if(l&&l.images){SMP=s;$('#photoRow').hidden=false}}).catch(()=>{})}catch(e){}
+$('#stopF').onclick=()=>ctlF?.abort();
+$('#fileF').onchange=async e=>{const fs=[...e.target.files];e.target.value='';if(!SMP||!fs.length)return;
+  const src=S.src,out=[];let bad=0;$('#stopF').hidden=false;
+  for(let i=0;i<fs.length;i++){ctlF=new AbortController();$('#photoMsg').textContent=`A ler foto ${i+1} de ${fs.length}… (pode demorar até um minuto por foto)`;
+    try{const arr=await SMP.json(promptF(src),{images:[fs[i]],signal:ctlF.signal});
+      const A=Array.isArray(arr)?arr:[],dd=A.map(r=>String(r.data||'').trim()).filter(Boolean),d0=dd.sort((a,b)=>dd.filter(x=>x===b).length-dd.filter(x=>x===a).length)[0]||'';
+      for(const r of A){if(!String(r.data||'').trim())r.data=d0;const n=String(r.nhc??'').replace(/\s/g,'');if(!/^1\d{8}$/.test(n))bad++;
+        const cg=String(r.cirurgiao||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),outro=cg&&!/pedro.*rodrigues/.test(cg);
+        out.push([r.data,n,src==='ajudas'||(outro&&(src==='cirurgias'||/cirurg/i.test(r.ato||'')))?'Ajuda':src==='cirurgias'?'Cirurgia':r.ato,r.estado,r.financiador,r.unidade==='Setúbal'?'SET Setúbal':r.unidade==='Évora'?'HME Évora':''].map(x=>String(x??'').replace(/[\t\n]/g,' ')).join('\t'))}}
+    catch(x){const c=x&&x.code;if(c==='cancelled')break;
+      $('#photoMsg').textContent=c==='not_granted'||c==='sampling_disabled'?'A leitura de fotos não foi autorizada.':c==='rate_limited'?'Demasiados pedidos seguidos. Tente daqui a pouco.':c==='image_rejected'?'Não consegui abrir a foto '+(i+1)+'.':'Falhou a leitura da foto '+(i+1)+'.';
+      if(c==='not_granted'||c==='sampling_disabled'||c==='rate_limited')break}}
+  $('#stopF').hidden=true;
+  if(!out.length){if(!/Falhou|autorizada|Demasiados|abrir/.test($('#photoMsg').textContent))$('#photoMsg').textContent='Não encontrei linhas de doentes na foto. Experimente uma foto mais nítida, com a tabela inteira.';return}
+  const uDef=$('#unit').value,okL=[],badL=[];
+  for(const l of out){(/^1\d{8}$/.test(l.split('\t')[1])&&parseActs(l,src,uDef).length?okL:badL).push(l)}
+  let saved=0;const prev=S.src;S.src=src;
+  try{if(okL.length)saved=await addActs(okL.join('\n'),SRCN[src]+' (fotos '+new Date().toLocaleDateString('pt-PT')+')')||0}
+  catch(x){saved=0;badL.push(...okL)}
+  S.src=prev;
+  if(badL.length){const ta=$('#paste');ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+badL.join('\n');saveDraft()}
+  $('#photoMsg').textContent=(saved?`${saved} linhas lidas e guardadas.`:'Nenhuma linha ficou guardada.')+(badL.length?` ${badL.length} linha${badL.length===1?' ficou':'s ficaram'} no quadro de texto acima, porque falta o número de processo, a data ou o tipo de ato: corrija e carregue em Adicionar.`:'')};
+function saveDraft(){try{localStorage.setItem('hon_draft',$('#paste').value)}catch(e){}}
+$('#paste').addEventListener('input',saveDraft);
+try{const d=localStorage.getItem('hon_draft');if(d&&!$('#paste').value)$('#paste').value=d}catch(e){}
+openStore();
+window.__hon={parseActs,parsePaid,reconcile,S,rebuild,P};
+}
+</script>
+<script>
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){navigator.serviceWorker.register('sw.js').then(r=>{r.update&&r.update()}).catch(()=>{});
+ let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloaded)return;reloaded=true;location.reload()})}
+</script>
+</body>
+</html>
